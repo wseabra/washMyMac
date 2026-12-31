@@ -10,6 +10,8 @@ enum CleanerSection: String, CaseIterable, Identifiable {
     case uninstaller
     case leftovers
     case duplicates
+    case downloads
+    case devCleanup
     case screenCleaner
     case activityLog
     case settings
@@ -17,7 +19,7 @@ enum CleanerSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static var mainSections: [CleanerSection] {
-        [.dashboard, .caches, .uninstaller, .leftovers, .duplicates, .screenCleaner, .activityLog]
+        [.dashboard, .caches, .uninstaller, .leftovers, .duplicates, .downloads, .devCleanup, .screenCleaner, .activityLog]
     }
 
     var systemImage: String {
@@ -27,6 +29,8 @@ enum CleanerSection: String, CaseIterable, Identifiable {
         case .uninstaller: return "square.stack.3d.up.slash.fill"
         case .leftovers: return "bandage.fill"
         case .duplicates: return "doc.on.doc.fill"
+        case .downloads: return "arrow.down.circle.fill"
+        case .devCleanup: return "terminal.fill"
         case .screenCleaner: return "keyboard.badge.eye"
         case .activityLog: return "doc.text.fill"
         case .settings: return "gearshape.fill"
@@ -99,6 +103,20 @@ final class CleanerViewModel {
     var selectedDuplicateFileIDs: Set<UUID> = []
     var duplicateDirectories: [URL] = DuplicateScanner.defaultScanDirectories()
     var duplicateMinSizeKB: Int = 64
+
+    // Module 5: Downloads Cleaner
+    var downloadItems: [DownloadItem] = []
+    var selectedDownloadIDs: Set<UUID> = []
+    var downloadsCategoryFilter: DownloadCategory? = nil
+    var downloadsMinAgeDays: Int = 0
+    var downloadsLargeThresholdMB: Int = 100
+
+    // Module 6: Dev & AI Agent Cleanup
+    var devArtifacts: [DevArtifactItem] = []
+    var selectedDevArtifactIDs: Set<UUID> = []
+    var devProjectDirectories: [URL] = DevCleanupScanner.defaultProjectDirectories()
+    var devCategoryFilter: DevArtifactCategory? = nil
+    var devMinAgeDays: Int = 0
 
     // Confirmation, reporting & persistent activity log
     var pendingDeletion: PendingDeletion? = nil
@@ -174,8 +192,24 @@ final class CleanerViewModel {
             .reduce(0) { $0 + $1.size }
     }
 
+    var totalDownloadsBytes: Int64 {
+        downloadItems.reduce(0) { $0 + $1.size }
+    }
+
+    var selectedDownloadsBytes: Int64 {
+        downloadItems.filter { selectedDownloadIDs.contains($0.id) }.reduce(0) { $0 + $1.size }
+    }
+
+    var totalDevArtifactsBytes: Int64 {
+        devArtifacts.reduce(0) { $0 + $1.size }
+    }
+
+    var selectedDevArtifactsBytes: Int64 {
+        devArtifacts.filter { selectedDevArtifactIDs.contains($0.id) }.reduce(0) { $0 + $1.size }
+    }
+
     var totalReclaimableAllModules: Int64 {
-        totalCacheBytes + unusedAppsBytes90Days + totalLeftoversBytes + totalReclaimableDuplicatesBytes
+        totalCacheBytes + unusedAppsBytes90Days + totalLeftoversBytes + totalReclaimableDuplicatesBytes + totalDownloadsBytes + totalDevArtifactsBytes
     }
 
     var filteredCacheItems: [CacheItem] {
@@ -204,6 +238,33 @@ final class CleanerViewModel {
             return leftoverItems.filter { $0.confidence == .high }
         }
         return leftoverItems
+    }
+
+    var filteredDownloads: [DownloadItem] {
+        downloadItems.filter { item in
+            if downloadsMinAgeDays > 0 && item.ageInDays < downloadsMinAgeDays {
+                return false
+            }
+            if let filter = downloadsCategoryFilter {
+                if filter == .largeFile {
+                    return item.isLargeFile || item.category == .largeFile
+                }
+                return item.category == filter
+            }
+            return true
+        }
+    }
+
+    var filteredDevArtifacts: [DevArtifactItem] {
+        devArtifacts.filter { item in
+            if devMinAgeDays > 0 && item.ageInDays < devMinAgeDays {
+                return false
+            }
+            if let cat = devCategoryFilter, item.category != cat {
+                return false
+            }
+            return true
+        }
     }
 
     var filteredActivityLogs: [ActivityLogEntry] {
@@ -244,6 +305,8 @@ final class CleanerViewModel {
         let includeDev = includeDeveloperCaches
         let dupDirs = duplicateDirectories
         let minDupBytes = Int64(max(1, duplicateMinSizeKB)) * 1024
+        let largeDownloadBytes = Int64(max(1, downloadsLargeThresholdMB)) * 1024 * 1024
+        let devDirs = devProjectDirectories
 
         activeTask = Task {
             let caches = await CacheScanner(includeDeveloperCaches: includeDev).scan { msg in
@@ -272,6 +335,20 @@ final class CleanerViewModel {
             if Task.isCancelled { return }
             self.duplicateGroups = duplicates
             self.autoSelectDuplicates(keepOldest: true)
+
+            let downloads = await DownloadsScanner(largeFileThresholdBytes: largeDownloadBytes).scan { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+            if Task.isCancelled { return }
+            self.downloadItems = downloads
+            self.selectedDownloadIDs = Set(downloads.filter { $0.category == .installer && $0.ageInDays >= 30 }.map(\.id))
+
+            let devItems = await DevCleanupScanner(projectDirectories: devDirs).scan { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+            if Task.isCancelled { return }
+            self.devArtifacts = devItems
+            self.selectedDevArtifactIDs = Set(devItems.filter { $0.safety == .safe && $0.ageInDays >= 14 }.map(\.id))
 
             self.refreshDiskInfo()
             self.isScanning = false
@@ -352,6 +429,63 @@ final class CleanerViewModel {
             self.isScanning = false
             self.statusMessage = self.f("status.dupsDone", groups.count)
         }
+    }
+
+    func scanDownloads() {
+        activeTask?.cancel()
+        isScanning = true
+        statusMessage = t("status.downloadsStart")
+        let thresholdBytes = Int64(max(1, downloadsLargeThresholdMB)) * 1024 * 1024
+
+        activeTask = Task {
+            let items = await DownloadsScanner(largeFileThresholdBytes: thresholdBytes).scan { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+            if Task.isCancelled { return }
+            self.downloadItems = items
+            self.selectedDownloadIDs = Set(items.filter { $0.category == .installer && $0.ageInDays >= 30 }.map(\.id))
+            self.refreshDiskInfo()
+            self.isScanning = false
+            self.statusMessage = self.f("status.downloadsDone", items.count)
+        }
+    }
+
+    func scanDevArtifacts() {
+        activeTask?.cancel()
+        isScanning = true
+        statusMessage = t("status.devStart")
+        let dirs = devProjectDirectories
+
+        activeTask = Task {
+            let items = await DevCleanupScanner(projectDirectories: dirs).scan { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+            if Task.isCancelled { return }
+            self.devArtifacts = items
+            self.selectedDevArtifactIDs = Set(items.filter { $0.safety == .safe && $0.ageInDays >= 14 }.map(\.id))
+            self.refreshDiskInfo()
+            self.isScanning = false
+            self.statusMessage = self.f("status.devDone", items.count)
+        }
+    }
+
+    func addDevProjectFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = t("dev.addFolder")
+        if panel.runModal() == .OK {
+            for url in panel.urls {
+                if !devProjectDirectories.contains(where: { $0.standardizedFileURL == url.standardizedFileURL }) {
+                    devProjectDirectories.append(url)
+                }
+            }
+        }
+    }
+
+    func removeDevProjectFolder(_ url: URL) {
+        devProjectDirectories.removeAll { $0.standardizedFileURL == url.standardizedFileURL }
     }
 
     // MARK: - Duplicate selection helpers
@@ -533,6 +667,32 @@ final class CleanerViewModel {
         )
     }
 
+    func requestDeleteSelectedDownloads() {
+        let items = downloadItems.filter { selectedDownloadIDs.contains($0.id) }
+        guard !items.isEmpty else { return }
+        pendingDeletion = PendingDeletion(
+            title: f("confirm.downloads.title", items.count),
+            subtitle: t("confirm.downloads.sub"),
+            logSummary: f("log.summary.downloads", items.count),
+            urls: items.map(\.url),
+            estimatedBytes: items.reduce(0) { $0 + $1.size },
+            sourceSection: .downloads
+        )
+    }
+
+    func requestDeleteSelectedDevArtifacts() {
+        let items = devArtifacts.filter { selectedDevArtifactIDs.contains($0.id) }
+        guard !items.isEmpty else { return }
+        pendingDeletion = PendingDeletion(
+            title: f("confirm.dev.title", items.count),
+            subtitle: t("confirm.dev.sub"),
+            logSummary: f("log.summary.dev", items.count),
+            urls: items.map(\.url),
+            estimatedBytes: items.reduce(0) { $0 + $1.size },
+            sourceSection: .devCleanup
+        )
+    }
+
     func confirmPendingDeletion() {
         guard let pending = pendingDeletion else { return }
         pendingDeletion = nil
@@ -563,6 +723,12 @@ final class CleanerViewModel {
             let validDupIDs = Set(self.duplicateGroups.flatMap(\.files).map(\.id))
             self.selectedDuplicateFileIDs = self.selectedDuplicateFileIDs.intersection(validDupIDs)
 
+            self.downloadItems.removeAll { deletedSet.contains($0.url.standardizedFileURL.path) }
+            self.selectedDownloadIDs = self.selectedDownloadIDs.intersection(Set(self.downloadItems.map(\.id)))
+
+            self.devArtifacts.removeAll { deletedSet.contains($0.url.standardizedFileURL.path) }
+            self.selectedDevArtifactIDs = self.selectedDevArtifactIDs.intersection(Set(self.devArtifacts.map(\.id)))
+
             self.totalFreedThisSession += report.freedBytes
             self.lastDeletionReport = report
 
@@ -572,6 +738,8 @@ final class CleanerViewModel {
             case .uninstaller: category = .uninstaller
             case .leftovers: category = .leftovers
             case .duplicates: category = .duplicates
+            case .downloads: category = .downloads
+            case .devCleanup: category = .devArtifacts
             default: category = .caches
             }
             let entry = self.activityLogger.append(

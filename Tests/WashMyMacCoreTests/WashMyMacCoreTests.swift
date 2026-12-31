@@ -222,4 +222,81 @@ struct WashMyMacCoreTests {
         let jsonData = try #require(ActivityLogger.formatJSONExport(entries: reloaded))
         #expect(!jsonData.isEmpty)
     }
+
+    @Test func downloadsScannerFindsInstallersLargeFilesAndOldArchives() async throws {
+        let downloads = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: downloads) }
+
+        let oldDate = Date().addingTimeInterval(-45 * 86_400) // 45 days ago
+        let recentDate = Date().addingTimeInterval(-2 * 86_400) // 2 days ago
+
+        let dmgURL = downloads.appendingPathComponent("ChromeInstaller.dmg")
+        let pkgURL = downloads.appendingPathComponent("ToolSetup.pkg")
+        let largeVideoURL = downloads.appendingPathComponent("recording.mov")
+        let oldZipURL = downloads.appendingPathComponent("backup.zip")
+        let smallNoteURL = downloads.appendingPathComponent("notes.txt")
+
+        try writeFile(dmgURL, bytes: 12_000)
+        try writeFile(pkgURL, bytes: 8_000)
+        try writeFile(largeVideoURL, bytes: 60_000) // above 50 KB threshold in test
+        try writeFile(oldZipURL, bytes: 4_000)
+        try writeFile(smallNoteURL, bytes: 500)
+
+        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: dmgURL.path)
+        try FileManager.default.setAttributes([.modificationDate: recentDate], ofItemAtPath: pkgURL.path)
+        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: oldZipURL.path)
+
+        let scanner = DownloadsScanner(
+            downloadsDirectory: downloads,
+            largeFileThresholdBytes: 50_000,
+            oldArchiveDaysThreshold: 30
+        )
+        let items = await scanner.scan()
+
+        #expect(items.contains { $0.name == "ChromeInstaller.dmg" && $0.category == .installer && $0.safety == .safe })
+        #expect(items.contains { $0.name == "ToolSetup.pkg" && $0.category == .installer })
+        #expect(items.contains { $0.name == "recording.mov" && $0.category == .largeFile && $0.isLargeFile })
+        #expect(items.contains { $0.name == "backup.zip" && $0.category == .oldArchive })
+        #expect(!items.contains { $0.name == "notes.txt" })
+    }
+
+    @Test func devCleanupScannerFindsWorktreesBuildOutputsAndVenvs() async throws {
+        let home = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let repos = home.appendingPathComponent("repos", isDirectory: true)
+
+        // 1. Global Claude Code worktree
+        try writeFile(home.appendingPathComponent(".claude/worktrees/experiment-1/file.bin"), bytes: 8192)
+
+        // 2. Embedded project Claude worktree + node_modules + source code
+        let webApp = repos.appendingPathComponent("web-app", isDirectory: true)
+        try writeFile(webApp.appendingPathComponent("src/index.ts"), bytes: 4096)
+        try writeFile(webApp.appendingPathComponent("node_modules/pkg/bundle.js"), bytes: 16_384)
+        try writeFile(webApp.appendingPathComponent(".claude/worktrees/refactor-ui/tmp.dat"), bytes: 8192)
+
+        // 3. Rust project with Cargo.toml + target
+        let rustApp = repos.appendingPathComponent("rust-cli", isDirectory: true)
+        try writeFile(rustApp.appendingPathComponent("Cargo.toml"), bytes: 128)
+        try writeFile(rustApp.appendingPathComponent("target/debug/app"), bytes: 32_768)
+
+        // 4. Python project with .venv
+        let pyApp = repos.appendingPathComponent("ml-service", isDirectory: true)
+        try writeFile(pyApp.appendingPathComponent(".venv/pyvenv.cfg"), bytes: 64)
+        try writeFile(pyApp.appendingPathComponent(".venv/lib/site-packages/pkg.py"), bytes: 12_288)
+
+        let scanner = DevCleanupScanner(
+            homeDirectory: home,
+            projectDirectories: [repos],
+            minimumItemBytes: 1024
+        )
+        let items = await scanner.scan()
+
+        #expect(items.contains { $0.name == "experiment-1" && $0.category == .agentWorktree })
+        #expect(items.contains { $0.name == "refactor-ui" && $0.category == .agentWorktree })
+        #expect(items.contains { $0.name == "node_modules" && $0.category == .buildOutput })
+        #expect(items.contains { $0.name == "target" && $0.category == .buildOutput })
+        #expect(items.contains { $0.name == ".venv" && $0.category == .virtualEnv })
+        #expect(!items.contains { $0.url.path.contains("src/index.ts") })
+    }
 }

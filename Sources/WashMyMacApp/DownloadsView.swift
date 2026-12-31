@@ -1,0 +1,302 @@
+import AppKit
+import SwiftUI
+import WashMyMacCore
+
+struct DownloadsView: View {
+    @Bindable var viewModel: CleanerViewModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+            filterBar
+            Divider().overlay(Color.white.opacity(0.08))
+
+            if viewModel.downloadItems.isEmpty && !viewModel.isScanning {
+                emptyState
+            } else {
+                List {
+                    ForEach(viewModel.filteredDownloads) { item in
+                        downloadRow(item)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparatorTint(Color.white.opacity(0.08))
+                    }
+                }
+                .scrollContentBackground(.hidden)
+            }
+
+            bottomActionBar
+        }
+    }
+
+    private var headerBar: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(viewModel.t("downloads.title"))
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(viewModel.t("downloads.desc"))
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.68))
+            }
+
+            Spacer()
+
+            BadgeLegendButton(
+                buttonTitle: viewModel.t("legend.button"),
+                popoverTitle: viewModel.t("legend.title"),
+                entries: [
+                    LegendEntry(
+                        title: SafetyLevel.safe.localizedLabel(lang: viewModel.language),
+                        description: SafetyLevel.safe.localizedDescription(lang: viewModel.language),
+                        color: .green
+                    ),
+                    LegendEntry(
+                        title: SafetyLevel.caution.localizedLabel(lang: viewModel.language),
+                        description: SafetyLevel.caution.localizedDescription(lang: viewModel.language),
+                        color: .orange
+                    )
+                ]
+            )
+
+            HStack(spacing: 6) {
+                Text(viewModel.t("downloads.largeMin"))
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.75))
+                Picker("", selection: $viewModel.downloadsLargeThresholdMB) {
+                    Text("50 MB").tag(50)
+                    Text("100 MB").tag(100)
+                    Text("250 MB").tag(250)
+                    Text("500 MB").tag(500)
+                }
+                .labelsHidden()
+                .frame(width: 88)
+            }
+
+            Button {
+                viewModel.scanDownloads()
+            } label: {
+                Label(
+                    viewModel.isScanning ? viewModel.t("downloads.scanning") : viewModel.t("downloads.scan"),
+                    systemImage: "arrow.clockwise"
+                )
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.purple)
+            .disabled(viewModel.isScanning || viewModel.isDeleting)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 24)
+        .padding(.bottom, 12)
+    }
+
+    private var filterBar: some View {
+        HStack(spacing: 8) {
+            categoryChip(title: viewModel.t("downloads.all"), category: nil)
+            ForEach(DownloadCategory.allCases) { cat in
+                categoryChip(title: cat.localizedName(lang: viewModel.language), category: cat)
+            }
+
+            Spacer()
+
+            ageChip(title: viewModel.t("downloads.age.any"), days: 0)
+            ageChip(title: viewModel.t("downloads.age.7"), days: 7)
+            ageChip(title: viewModel.t("downloads.age.30"), days: 30)
+            ageChip(title: viewModel.t("downloads.age.90"), days: 90)
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 12)
+    }
+
+    private func categoryChip(title: String, category: DownloadCategory?) -> some View {
+        let isSelected = viewModel.downloadsCategoryFilter == category
+        return Button {
+            viewModel.downloadsCategoryFilter = category
+        } label: {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule().fill(isSelected ? AnyShapeStyle(WashTheme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.08)))
+                )
+                .foregroundStyle(.white)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func ageChip(title: String, days: Int) -> some View {
+        let isSelected = viewModel.downloadsMinAgeDays == days
+        return Button {
+            viewModel.downloadsMinAgeDays = days
+        } label: {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    Capsule().fill(isSelected ? AnyShapeStyle(WashTheme.cyanGradient) : AnyShapeStyle(Color.white.opacity(0.08)))
+                )
+                .foregroundStyle(.white)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func downloadRow(_ item: DownloadItem) -> some View {
+        let isChecked = viewModel.selectedDownloadIDs.contains(item.id)
+        return HStack(spacing: 12) {
+            Button {
+                if isChecked {
+                    viewModel.selectedDownloadIDs.remove(item.id)
+                } else {
+                    viewModel.selectedDownloadIDs.insert(item.id)
+                }
+            } label: {
+                Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isChecked ? .pink : .white.opacity(0.35))
+                    .padding(2)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
+                .resizable()
+                .frame(width: 32, height: 32)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(item.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+
+                    Text(item.category.localizedName(lang: viewModel.language))
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.cyan.opacity(0.18)))
+                        .foregroundStyle(.cyan)
+
+                    ExplainedBadge(
+                        text: item.safety.localizedLabel(lang: viewModel.language),
+                        explanation: item.safety.localizedDescription(lang: viewModel.language),
+                        color: item.safety == .safe ? .green : .orange
+                    )
+                }
+
+                HStack(spacing: 10) {
+                    Text(item.ageInDays == 0 ? viewModel.t("downloads.today") : viewModel.f("downloads.ageDays", item.ageInDays))
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.62))
+                    Text(item.url.path)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.white.opacity(0.45))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+
+            Spacer()
+
+            Text(FileSystemHelpers.formatBytes(item.size))
+                .font(.subheadline.monospacedDigit().weight(.semibold))
+                .foregroundStyle(.white)
+
+            Button {
+                viewModel.revealInFinder(item.url)
+            } label: {
+                Image(systemName: "folder")
+                    .foregroundStyle(.white.opacity(0.6))
+                    .padding(4)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(viewModel.t("common.revealFinder"))
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "arrow.down.circle")
+                .font(.system(size: 44))
+                .foregroundStyle(.white.opacity(0.35))
+            Text(viewModel.t("downloads.empty.title"))
+                .font(.headline)
+                .foregroundStyle(.white)
+            Text(viewModel.t("downloads.empty.desc"))
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.65))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var bottomActionBar: some View {
+        HStack(spacing: 10) {
+            if viewModel.isScanning {
+                ProgressView().controlSize(.small)
+                Text(viewModel.statusMessage)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.78))
+            } else {
+                Button(viewModel.t("downloads.selectOldInstallers")) {
+                    viewModel.selectedDownloadIDs = Set(
+                        viewModel.downloadItems
+                            .filter { $0.category == .installer && $0.ageInDays >= 30 }
+                            .map(\.id)
+                    )
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button(viewModel.t("downloads.selectAllInstallers")) {
+                    viewModel.selectedDownloadIDs = Set(
+                        viewModel.downloadItems
+                            .filter { $0.category == .installer }
+                            .map(\.id)
+                    )
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button(viewModel.t("caches.clearSelection")) {
+                    viewModel.selectedDownloadIDs.removeAll()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(viewModel.f("caches.selected", FileSystemHelpers.formatBytes(viewModel.selectedDownloadsBytes)))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                Text(viewModel.f("caches.itemsCount", viewModel.selectedDownloadIDs.count))
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.65))
+            }
+
+            Button {
+                viewModel.requestDeleteSelectedDownloads()
+            } label: {
+                Label(viewModel.t("downloads.deleteBtn"), systemImage: "trash.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(WashTheme.dangerGradient))
+                    .foregroundStyle(.white)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(viewModel.selectedDownloadIDs.isEmpty || viewModel.isDeleting || viewModel.isScanning)
+            .opacity(viewModel.selectedDownloadIDs.isEmpty ? 0.45 : 1)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 14)
+        .background(Color.black.opacity(0.28))
+    }
+}

@@ -258,6 +258,8 @@ struct ActivityLogView: View {
         case .uninstaller: return "square.stack.3d.up.slash.fill"
         case .leftovers: return "bandage.fill"
         case .duplicates: return "doc.on.doc.fill"
+        case .downloads: return "arrow.down.circle.fill"
+        case .devArtifacts: return "terminal.fill"
         }
     }
 

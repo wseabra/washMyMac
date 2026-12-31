@@ -196,6 +196,128 @@ public struct LeftoverItem: Identifiable, Hashable, Sendable {
     }
 }
 
+public enum DownloadCategory: String, Sendable, Codable, CaseIterable, Identifiable {
+    case installer
+    case largeFile
+    case oldArchive
+
+    public var id: String { rawValue }
+
+    public var systemImage: String {
+        switch self {
+        case .installer: return "shippingbox.fill"
+        case .largeFile: return "externaldrive.fill.badge.exclamationmark"
+        case .oldArchive: return "doc.zipper"
+        }
+    }
+
+    public func localizedName(lang: AppLanguage) -> String {
+        switch self {
+        case .installer: return L10n.t("downloads.cat.installer", lang: lang)
+        case .largeFile: return L10n.t("downloads.cat.largeFile", lang: lang)
+        case .oldArchive: return L10n.t("downloads.cat.oldArchive", lang: lang)
+        }
+    }
+}
+
+public struct DownloadItem: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let url: URL
+    public let size: Int64
+    public let category: DownloadCategory
+    public let isLargeFile: Bool
+    public let safety: SafetyLevel
+    public let modifiedDate: Date?
+    public let ageInDays: Int
+
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        url: URL,
+        size: Int64,
+        category: DownloadCategory,
+        isLargeFile: Bool,
+        safety: SafetyLevel,
+        modifiedDate: Date?,
+        ageInDays: Int
+    ) {
+        self.id = id
+        self.name = name
+        self.url = url
+        self.size = size
+        self.category = category
+        self.isLargeFile = isLargeFile
+        self.safety = safety
+        self.modifiedDate = modifiedDate
+        self.ageInDays = ageInDays
+    }
+}
+
+public enum DevArtifactCategory: String, Sendable, Codable, CaseIterable, Identifiable {
+    case agentWorktree
+    case buildOutput
+    case virtualEnv
+    case toolCache
+
+    public var id: String { rawValue }
+
+    public var systemImage: String {
+        switch self {
+        case .agentWorktree: return "arrow.triangle.branch"
+        case .buildOutput: return "hammer.fill"
+        case .virtualEnv: return "cube.box.fill"
+        case .toolCache: return "tray.full.fill"
+        }
+    }
+
+    public func localizedName(lang: AppLanguage) -> String {
+        switch self {
+        case .agentWorktree: return L10n.t("dev.cat.agentWorktree", lang: lang)
+        case .buildOutput: return L10n.t("dev.cat.buildOutput", lang: lang)
+        case .virtualEnv: return L10n.t("dev.cat.virtualEnv", lang: lang)
+        case .toolCache: return L10n.t("dev.cat.toolCache", lang: lang)
+        }
+    }
+}
+
+public struct DevArtifactItem: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let projectName: String
+    public let kindLabel: String
+    public let url: URL
+    public let size: Int64
+    public let category: DevArtifactCategory
+    public let safety: SafetyLevel
+    public let modifiedDate: Date?
+    public let ageInDays: Int
+
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        projectName: String,
+        kindLabel: String,
+        url: URL,
+        size: Int64,
+        category: DevArtifactCategory,
+        safety: SafetyLevel,
+        modifiedDate: Date?,
+        ageInDays: Int
+    ) {
+        self.id = id
+        self.name = name
+        self.projectName = projectName
+        self.kindLabel = kindLabel
+        self.url = url
+        self.size = size
+        self.category = category
+        self.safety = safety
+        self.modifiedDate = modifiedDate
+        self.ageInDays = ageInDays
+    }
+}
+
 public struct DuplicateFile: Identifiable, Hashable, Sendable {
     public let id: UUID
     public let url: URL

@@ -38,6 +38,18 @@ struct DashboardView: View {
                         detail: viewModel.f("dash.duplicates.detail", viewModel.duplicateGroups.count),
                         gradient: LinearGradient(colors: [.mint, .teal], startPoint: .topLeading, endPoint: .bottomTrailing)
                     )
+                    moduleCard(
+                        section: .downloads,
+                        metric: FileSystemHelpers.formatBytes(viewModel.totalDownloadsBytes),
+                        detail: viewModel.f("dash.downloads.detail", viewModel.downloadItems.count),
+                        gradient: LinearGradient(colors: [.indigo, .blue], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    )
+                    moduleCard(
+                        section: .devCleanup,
+                        metric: FileSystemHelpers.formatBytes(viewModel.totalDevArtifactsBytes),
+                        detail: viewModel.f("dash.dev.detail", viewModel.devArtifacts.count),
+                        gradient: LinearGradient(colors: [.purple, .pink], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    )
                 }
             }
             .padding(28)

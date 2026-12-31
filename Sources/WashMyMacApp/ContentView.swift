@@ -179,6 +179,8 @@ struct ContentView: View {
         case .uninstaller: return viewModel.unusedAppsBytes90Days
         case .leftovers: return viewModel.totalLeftoversBytes
         case .duplicates: return viewModel.totalReclaimableDuplicatesBytes
+        case .downloads: return viewModel.totalDownloadsBytes
+        case .devCleanup: return viewModel.totalDevArtifactsBytes
         case .screenCleaner, .activityLog, .settings: return 0
         }
     }
@@ -311,6 +313,10 @@ struct ContentView: View {
             LeftoversView(viewModel: viewModel)
         case .duplicates:
             DuplicatesView(viewModel: viewModel)
+        case .downloads:
+            DownloadsView(viewModel: viewModel)
+        case .devCleanup:
+            DevCleanupView(viewModel: viewModel)
         case .screenCleaner:
             ScreenCleanerView(viewModel: viewModel)
         case .activityLog:

@@ -5,6 +5,8 @@ public enum CleanupActionCategory: String, Codable, Sendable, CaseIterable, Iden
     case uninstaller
     case leftovers
     case duplicates
+    case downloads
+    case devArtifacts
 
     public var id: String { rawValue }
 
@@ -14,6 +16,8 @@ public enum CleanupActionCategory: String, Codable, Sendable, CaseIterable, Iden
         case .uninstaller: return L10n.t("nav.uninstaller", lang: lang)
         case .leftovers: return L10n.t("nav.leftovers", lang: lang)
         case .duplicates: return L10n.t("nav.duplicates", lang: lang)
+        case .downloads: return L10n.t("nav.downloads", lang: lang)
+        case .devArtifacts: return L10n.t("nav.devCleanup", lang: lang)
         }
     }
 }
