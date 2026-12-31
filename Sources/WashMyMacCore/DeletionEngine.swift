@@ -76,7 +76,7 @@ public struct DeletionEngine: Sendable {
         onProgress: (@Sendable (String) -> Void)? = nil
     ) async -> DeletionReport {
         let fm = FileManager.default
-        var deleted: [URL] = []
+        var deleted: [DeletedItem] = []
         var failures: [DeletionFailure] = []
         var freedBytes: Int64 = 0
         var seen = Set<String>()
@@ -103,7 +103,7 @@ public struct DeletionEngine: Sendable {
 
             do {
                 try fm.removeItem(at: standardized)
-                deleted.append(standardized)
+                deleted.append(DeletedItem(url: standardized, size: itemSize))
                 freedBytes += itemSize
             } catch {
                 failures.append(
@@ -116,7 +116,7 @@ public struct DeletionEngine: Sendable {
         }
 
         return DeletionReport(
-            deletedURLs: deleted,
+            deletedItems: deleted,
             freedBytes: freedBytes,
             failures: failures
         )

@@ -184,4 +184,42 @@ struct WashMyMacCoreTests {
         #expect(!SafetyLevel.safe.localizedDescription(lang: .english).isEmpty)
         #expect(!SafetyLevel.safe.localizedDescription(lang: .portuguese).isEmpty)
     }
+
+    @Test func activityLoggerPersistsAndExportsTextAndJSON() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let logFile = dir.appendingPathComponent("history.json")
+        let logger = ActivityLogger(storageURL: logFile)
+
+        let report = DeletionReport(
+            deletedItems: [
+                DeletedItem(url: URL(fileURLWithPath: "/Applications/OldApp.app"), size: 52_428_800),
+                DeletedItem(url: URL(fileURLWithPath: "/Users/test/Library/Caches/com.old.app"), size: 1_048_576)
+            ],
+            freedBytes: 53_477_376,
+            failures: [
+                DeletionFailure(url: URL(fileURLWithPath: "/Library/Protected/file"), reason: "Permission denied")
+            ]
+        )
+
+        logger.append(category: .uninstaller, summary: "Uninstalled: OldApp", report: report)
+
+        let reloaded = logger.loadEntries()
+        #expect(reloaded.count == 1)
+        let entry = try #require(reloaded.first)
+        #expect(entry.category == .uninstaller)
+        #expect(entry.deletedCount == 2)
+        #expect(entry.failedCount == 1)
+        #expect(entry.items.count == 3)
+
+        let textPT = ActivityLogger.formatTextExport(entries: reloaded, language: .portuguese)
+        #expect(textPT.contains("/Applications/OldApp.app"))
+        #expect(textPT.contains("[OK]"))
+        #expect(textPT.contains("[ERROR]"))
+        #expect(textPT.contains("Permission denied"))
+
+        let jsonData = try #require(ActivityLogger.formatJSONExport(entries: reloaded))
+        #expect(!jsonData.isEmpty)
+    }
 }

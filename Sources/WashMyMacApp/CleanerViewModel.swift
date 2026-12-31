@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import UniformTypeIdentifiers
 import WashMyMacCore
 
 enum CleanerSection: String, CaseIterable, Identifiable {
@@ -9,12 +10,13 @@ enum CleanerSection: String, CaseIterable, Identifiable {
     case uninstaller
     case leftovers
     case duplicates
+    case activityLog
     case settings
 
     var id: String { rawValue }
 
     static var mainSections: [CleanerSection] {
-        [.dashboard, .caches, .uninstaller, .leftovers, .duplicates]
+        [.dashboard, .caches, .uninstaller, .leftovers, .duplicates, .activityLog]
     }
 
     var systemImage: String {
@@ -24,6 +26,7 @@ enum CleanerSection: String, CaseIterable, Identifiable {
         case .uninstaller: return "square.stack.3d.up.slash.fill"
         case .leftovers: return "bandage.fill"
         case .duplicates: return "doc.on.doc.fill"
+        case .activityLog: return "doc.text.fill"
         case .settings: return "gearshape.fill"
         }
     }
@@ -41,6 +44,7 @@ struct PendingDeletion: Identifiable {
     let id = UUID()
     let title: String
     let subtitle: String
+    let logSummary: String
     let urls: [URL]
     let estimatedBytes: Int64
     let sourceSection: CleanerSection
@@ -94,10 +98,15 @@ final class CleanerViewModel {
     var duplicateDirectories: [URL] = DuplicateScanner.defaultScanDirectories()
     var duplicateMinSizeKB: Int = 64
 
-    // Confirmation & reporting
+    // Confirmation, reporting & persistent activity log
     var pendingDeletion: PendingDeletion? = nil
     var lastDeletionReport: DeletionReport? = nil
     var totalFreedThisSession: Int64 = 0
+    var activityLogs: [ActivityLogEntry] = []
+    var logCategoryFilter: CleanupActionCategory? = nil
+    var logSearchText: String = ""
+    var exportFeedbackMessage: String? = nil
+    private let activityLogger = ActivityLogger()
 
     init() {
         if let saved = UserDefaults.standard.string(forKey: Self.languageDefaultsKey),
@@ -106,6 +115,7 @@ final class CleanerViewModel {
         } else {
             self.language = .system
         }
+        self.activityLogs = activityLogger.loadEntries()
     }
 
     func t(_ key: String) -> String {
@@ -190,6 +200,21 @@ final class CleanerViewModel {
             return leftoverItems.filter { $0.confidence == .high }
         }
         return leftoverItems
+    }
+
+    var filteredActivityLogs: [ActivityLogEntry] {
+        activityLogs.filter { entry in
+            if let cat = logCategoryFilter, entry.category != cat {
+                return false
+            }
+            let query = logSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if !query.isEmpty {
+                let matchesSummary = entry.summary.lowercased().contains(query)
+                let matchesPath = entry.items.contains { $0.path.lowercased().contains(query) }
+                return matchesSummary || matchesPath
+            }
+            return true
+        }
     }
 
     // MARK: - Actions
@@ -380,6 +405,7 @@ final class CleanerViewModel {
         pendingDeletion = PendingDeletion(
             title: f("confirm.caches.title", items.count),
             subtitle: t("confirm.caches.sub"),
+            logSummary: f("log.summary.caches", items.count),
             urls: items.map(\.url),
             estimatedBytes: items.reduce(0) { $0 + $1.size },
             sourceSection: .caches
@@ -394,6 +420,7 @@ final class CleanerViewModel {
         pendingDeletion = PendingDeletion(
             title: f("confirm.apps.title", apps.count),
             subtitle: f("confirm.apps.sub", appNames, urls.count),
+            logSummary: f("log.summary.apps", appNames),
             urls: urls,
             estimatedBytes: apps.reduce(0) { $0 + $1.totalSize },
             sourceSection: .uninstaller
@@ -406,6 +433,7 @@ final class CleanerViewModel {
         pendingDeletion = PendingDeletion(
             title: f("confirm.leftovers.title", items.count),
             subtitle: t("confirm.leftovers.sub"),
+            logSummary: f("log.summary.leftovers", items.count),
             urls: items.map(\.url),
             estimatedBytes: items.reduce(0) { $0 + $1.size },
             sourceSection: .leftovers
@@ -418,6 +446,7 @@ final class CleanerViewModel {
         pendingDeletion = PendingDeletion(
             title: f("confirm.duplicates.title", files.count),
             subtitle: t("confirm.duplicates.sub"),
+            logSummary: f("log.summary.duplicates", files.count),
             urls: files.map(\.url),
             estimatedBytes: files.reduce(0) { $0 + $1.size },
             sourceSection: .duplicates
@@ -456,10 +485,80 @@ final class CleanerViewModel {
 
             self.totalFreedThisSession += report.freedBytes
             self.lastDeletionReport = report
+
+            let category: CleanupActionCategory
+            switch pending.sourceSection {
+            case .caches: category = .caches
+            case .uninstaller: category = .uninstaller
+            case .leftovers: category = .leftovers
+            case .duplicates: category = .duplicates
+            default: category = .caches
+            }
+            let entry = self.activityLogger.append(
+                category: category,
+                summary: pending.logSummary,
+                report: report
+            )
+            self.activityLogs.insert(entry, at: 0)
+
             self.refreshDiskInfo()
             self.isDeleting = false
             self.statusMessage = self.f("status.deleteDone", FileSystemHelpers.formatBytes(report.freedBytes))
         }
+    }
+
+    // MARK: - Activity Log Export
+
+    func exportLogsAsText(entries: [ActivityLogEntry]? = nil) {
+        let targetEntries = entries ?? filteredActivityLogs
+        guard !targetEntries.isEmpty else { return }
+
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = defaultLogFilename(ext: "log")
+        panel.canCreateDirectories = true
+
+        if panel.runModal() == .OK, let url = panel.url {
+            let content = ActivityLogger.formatTextExport(entries: targetEntries, language: language)
+            do {
+                try content.write(to: url, atomically: true, encoding: .utf8)
+                exportFeedbackMessage = f("log.export.saved", url.path)
+            } catch {
+                exportFeedbackMessage = f("log.export.error", error.localizedDescription)
+            }
+        }
+    }
+
+    func exportLogsAsJSON(entries: [ActivityLogEntry]? = nil) {
+        let targetEntries = entries ?? filteredActivityLogs
+        guard !targetEntries.isEmpty else { return }
+
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = defaultLogFilename(ext: "json")
+        panel.canCreateDirectories = true
+
+        if panel.runModal() == .OK, let url = panel.url {
+            guard let data = ActivityLogger.formatJSONExport(entries: targetEntries) else { return }
+            do {
+                try data.write(to: url, options: .atomic)
+                exportFeedbackMessage = f("log.export.saved", url.path)
+            } catch {
+                exportFeedbackMessage = f("log.export.error", error.localizedDescription)
+            }
+        }
+    }
+
+    func clearActivityLogs() {
+        activityLogger.clearAll()
+        activityLogs.removeAll()
+        exportFeedbackMessage = nil
+    }
+
+    private func defaultLogFilename(ext: String) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd_HH-mm"
+        return "washmymac-log-\(formatter.string(from: Date())).\(ext)"
     }
 
     func revealInFinder(_ url: URL) {

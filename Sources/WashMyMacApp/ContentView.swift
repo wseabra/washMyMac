@@ -153,7 +153,7 @@ struct ContentView: View {
         case .uninstaller: return viewModel.unusedAppsBytes90Days
         case .leftovers: return viewModel.totalLeftoversBytes
         case .duplicates: return viewModel.totalReclaimableDuplicatesBytes
-        case .settings: return 0
+        case .activityLog, .settings: return 0
         }
     }
 
@@ -227,13 +227,25 @@ struct ContentView: View {
                 Text(viewModel.f("banner.report.summary", FileSystemHelpers.formatBytes(report.freedBytes), report.deletedURLs.count))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white)
-                if !report.failures.isEmpty {
+                Button(viewModel.t("banner.report.viewLog")) {
+                viewModel.selectedSection = .activityLog
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
+            if !report.failures.isEmpty {
                     Text(viewModel.f("banner.report.errorsShort", report.failures.count))
                         .font(.caption2)
                         .foregroundStyle(.white.opacity(0.8))
                 }
             }
             Spacer()
+
+            Button(viewModel.t("banner.report.viewLog")) {
+                viewModel.selectedSection = .activityLog
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
 
             if !report.failures.isEmpty {
                 Button(viewModel.f("banner.report.viewErrors", report.failures.count)) {
@@ -273,6 +285,8 @@ struct ContentView: View {
             LeftoversView(viewModel: viewModel)
         case .duplicates:
             DuplicatesView(viewModel: viewModel)
+        case .activityLog:
+            ActivityLogView(viewModel: viewModel)
         case .settings:
             SettingsView(viewModel: viewModel)
         }

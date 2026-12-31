@@ -250,6 +250,18 @@ public struct DiskSpaceInfo: Sendable {
     }
 }
 
+public struct DeletedItem: Identifiable, Sendable, Codable, Hashable {
+    public let id: UUID
+    public let url: URL
+    public let size: Int64
+
+    public init(id: UUID = UUID(), url: URL, size: Int64) {
+        self.id = id
+        self.url = url
+        self.size = size
+    }
+}
+
 public struct DeletionFailure: Identifiable, Sendable {
     public let id: UUID
     public let url: URL
@@ -263,12 +275,22 @@ public struct DeletionFailure: Identifiable, Sendable {
 }
 
 public struct DeletionReport: Sendable {
-    public let deletedURLs: [URL]
+    public let deletedItems: [DeletedItem]
     public let freedBytes: Int64
     public let failures: [DeletionFailure]
 
+    public var deletedURLs: [URL] {
+        deletedItems.map(\.url)
+    }
+
+    public init(deletedItems: [DeletedItem], freedBytes: Int64, failures: [DeletionFailure]) {
+        self.deletedItems = deletedItems
+        self.freedBytes = freedBytes
+        self.failures = failures
+    }
+
     public init(deletedURLs: [URL], freedBytes: Int64, failures: [DeletionFailure]) {
-        self.deletedURLs = deletedURLs
+        self.deletedItems = deletedURLs.map { DeletedItem(url: $0, size: 0) }
         self.freedBytes = freedBytes
         self.failures = failures
     }
