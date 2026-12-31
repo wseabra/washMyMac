@@ -27,6 +27,24 @@ struct ContentView: View {
 
                     mainContent
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay {
+                            if viewModel.isScanning || viewModel.isDeleting {
+                                ActivityAnimationOverlay(
+                                    mode: viewModel.isDeleting ? .cleaning : .scanning,
+                                    title: viewModel.isDeleting
+                                        ? viewModel.t("anim.cleaning.title")
+                                        : viewModel.t("anim.scanning.title"),
+                                    subtitle: viewModel.statusMessage.isEmpty
+                                        ? viewModel.t("anim.cleaning.sub")
+                                        : viewModel.statusMessage,
+                                    cancelTitle: viewModel.isScanning ? viewModel.t("dash.cancel") : nil,
+                                    onCancel: viewModel.isScanning ? { viewModel.cancelActiveScan() } : nil
+                                )
+                                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                            }
+                        }
+                        .animation(.easeInOut(duration: 0.22), value: viewModel.isScanning)
+                        .animation(.easeInOut(duration: 0.22), value: viewModel.isDeleting)
                 }
             }
         }

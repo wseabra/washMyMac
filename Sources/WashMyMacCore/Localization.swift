@@ -271,6 +271,11 @@ public enum L10n {
         "settings.perm.section": "macOS Access Permissions",
         "settings.perm.openGuide": "Step-by-Step Guide",
 
+        // Animation Overlay
+        "anim.scanning.title": "Scanning your Mac…",
+        "anim.cleaning.title": "Washing & Cleaning…",
+        "anim.cleaning.sub": "Permanently removing selected items",
+
         // Common & Status
         "common.revealFinder": "Show in Finder",
         "status.cancelled": "Scan cancelled.",
@@ -514,6 +519,11 @@ public enum L10n {
         "settings.scan.dupMin": "Tamanho mínimo de arquivo para detectar duplicados",
         "settings.perm.section": "Permissões de Acesso do macOS",
         "settings.perm.openGuide": "Ver Passo a Passo",
+
+        // Animation Overlay
+        "anim.scanning.title": "Escaneando seu Mac…",
+        "anim.cleaning.title": "Limpando seu Mac…",
+        "anim.cleaning.sub": "Removendo permanentemente os itens selecionados",
 
         // Common & Status
         "common.revealFinder": "Mostrar no Finder",
