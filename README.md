@@ -1,5 +1,8 @@
 # WashMyMac
 
+[![CI](https://github.com/wseabra/washMyMac/actions/workflows/ci.yml/badge.svg)](https://github.com/wseabra/washMyMac/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
 Clone nativo do CleanMyMac em **SwiftUI + Swift**, focado em liberar espaço em disco e manter seu Mac limpo — com suporte completo a **Português (`pt-BR`)** e **Inglês (`en`)**.
 
 ## Funcionalidades
@@ -34,3 +37,7 @@ swift test
 # Gerar o instalador WashMyMac-1.0.0.dmg
 ./scripts/build-dmg.sh 1.0.0
 ```
+
+## Licença
+
+Distribuído sob a licença **Apache 2.0**. Veja [LICENSE](LICENSE) para mais detalhes.
