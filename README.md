@@ -1,32 +1,36 @@
 # WashMyMac
 
-Clone nativo do CleanMyMac em **SwiftUI + Swift**, focado em liberar espaço em disco no macOS:
+Clone nativo do CleanMyMac em **SwiftUI + Swift**, focado em liberar espaço em disco e manter seu Mac limpo — com suporte completo a **Português (`pt-BR`)** e **Inglês (`en`)**.
 
-- **Smart Scan (Dashboard)**: Visão geral de uso de disco e varredura unificada dos 4 módulos.
-- **Caches & Lixo**: Varre `~/Library/Caches`, caches de navegadores (Chrome, Brave, Edge, Arc, Firefox, Safari), `~/Library/Logs`, relatórios de falha e caches de desenvolvimento (Xcode DerivedData, SwiftPM, Homebrew, npm, Yarn, CocoaPods, Gradle, Cargo).
+## Funcionalidades
+
+- **Smart Scan (Dashboard)**: Visão geral de espaço em disco e varredura unificada de todos os módulos com animação de esponja e bolhas em 60fps.
+- **Caches & Lixo**: Varre `~/Library/Caches`, caches de navegadores (Chrome, Brave, Edge, Arc, Firefox, Safari — sem tocar em cookies/senhas), `~/Library/Logs`, relatórios de falha e caches de desenvolvimento (Xcode DerivedData, SwiftPM, Homebrew, npm, Yarn, CocoaPods, Gradle, Cargo), com etiquetas explicadas (`Seguro` / `Atenção`).
 - **Desinstalador & Apps Não Usados**: Lista aplicativos em `/Applications` e `~/Applications` com data do último uso (Spotlight `kMDItemLastUsedDate`), filtros de inatividade (+30d / +60d / +90d) e remoção completa junto com dados associados (`Application Support`, `Caches`, `Preferences`, `Containers`, `Saved Application State`, `Logs`, `LaunchAgents`).
-- **Restos de Apps Desinstalados**: Detecta arquivos e pastas órfãs em `~/Library` que não correspondem a nenhum app instalado, protegendo itens da Apple e serviços críticos do macOS.
-- **Detector de Arquivos Duplicados**: Pipeline em 3 estágios (**tamanho exato → hash parcial 4 KB início/fim → SHA-256 completo**) com proteção para garantir que pelo menos 1 cópia original de cada grupo nunca seja removida.
-- **Exclusão Permanente Segura**: Tela de revisão com lista completa de caminhos e confirmação explícita antes de apagar definitivamente, com guardrails que bloqueiam diretórios protegidos do sistema.
+- **Restos de Apps Desinstalados**: Detecta arquivos e pastas órfãs em `~/Library` sem app correspondente instalado, protegendo itens da Apple e serviços críticos do macOS.
+- **Detector de Arquivos Duplicados**: Pipeline em 3 estágios (**tamanho exato → hash parcial 4 KB início/fim → SHA-256 completo**), com seletor direto **Manter / Apagar** por arquivo e seletor triplo por grupo (**Manter todos | Manter 1 | Apagar todos**).
+- **Limpeza de Tela & Teclado**: Tela totalmente preta em todos os monitores + bloqueio de teclado para limpeza física segura, com desbloqueio por deslize estilo iOS clássico.
+- **Histórico & Logs**: Registro persistente de tudo que foi desinstalado/apagado com tamanhos e eventuais erros, com exportação em `.log` e `.json`.
+- **Configurações**: Troca de idioma em tempo real (`Auto`, `English`, `Português`), guia de permissões de Acesso Total ao Disco e preferências de varredura.
 
-## Requisitos
+## Instalação (Release `.dmg`)
 
-- macOS 14+ (Sonoma ou superior)
-- Swift 6 / Xcode Command Line Tools
+1. Baixe o arquivo `WashMyMac-1.0.0.dmg` na página de **Releases**.
+2. Abra o `.dmg` e arraste **WashMyMac.app** para a pasta **Applications**.
+3. Como o app não é notarizado na Apple Developer Store, na primeira abertura clique com o botão direito em `WashMyMac.app` → **Abrir** (ou libere em *Ajustes do Sistema → Privacidade e Segurança*).
+4. Para varredura completa de caches do Safari/Mail e restos protegidos, conceda **Acesso Total ao Disco** seguindo o guia integrado na aba **Configurações**.
 
-## Como executar
+## Desenvolvimento e Build
+
+Requisitos: **macOS 14+** (Sonoma ou superior) e **Swift 6 / Xcode Command Line Tools**.
 
 ```bash
 # Rodar testes unitários
 swift test
 
-# Executar direto via SwiftPM
-swift run WashMyMac
-
-# Gerar o aplicativo WashMyMac.app em build/WashMyMac.app
-chmod +x scripts/build-app.sh
+# Gerar o aplicativo WashMyMac.app
 ./scripts/build-app.sh
-open build/WashMyMac.app
-```
 
-> **Dica (Acesso Total ao Disco):** Para que o WashMyMac consiga inspecionar caches do Safari e todos os diretórios protegidos em `~/Library`, adicione `build/WashMyMac.app` em **Ajustes do Sistema → Privacidade e Segurança → Acesso Total ao Disco**.
+# Gerar o instalador WashMyMac-1.0.0.dmg
+./scripts/build-dmg.sh 1.0.0
+```
