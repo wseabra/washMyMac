@@ -368,13 +368,30 @@ final class CleanerViewModel {
     }
 
     func toggleDuplicateFile(_ file: DuplicateFile, in group: DuplicateGroup) {
-        if selectedDuplicateFileIDs.contains(file.id) {
+        let currentlyMarkedToDelete = selectedDuplicateFileIDs.contains(file.id)
+        setDuplicateFileAction(file, in: group, delete: !currentlyMarkedToDelete)
+    }
+
+    func setDuplicateFileAction(_ file: DuplicateFile, in group: DuplicateGroup, delete: Bool) {
+        if !delete {
             selectedDuplicateFileIDs.remove(file.id)
-        } else {
-            let selectedInGroup = group.files.filter { selectedDuplicateFileIDs.contains($0.id) }.count
-            if selectedInGroup + 1 < group.files.count {
-                selectedDuplicateFileIDs.insert(file.id)
-            }
+            return
+        }
+
+        // Mark this file for deletion, but if it would leave 0 kept copies in the group,
+        // automatically promote another copy in the group to Keep so the user can swap in 1 click.
+        let otherFiles = group.files.filter { $0.id != file.id }
+        let otherKept = otherFiles.filter { !selectedDuplicateFileIDs.contains($0.id) }
+        if otherKept.isEmpty, let replacementToKeep = otherFiles.first {
+            selectedDuplicateFileIDs.remove(replacementToKeep.id)
+        }
+        selectedDuplicateFileIDs.insert(file.id)
+    }
+
+    func keepOnlyDuplicateFile(_ file: DuplicateFile, in group: DuplicateGroup) {
+        selectedDuplicateFileIDs.remove(file.id)
+        for other in group.files where other.id != file.id {
+            selectedDuplicateFileIDs.insert(other.id)
         }
     }
 

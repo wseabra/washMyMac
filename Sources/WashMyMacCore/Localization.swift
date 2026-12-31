@@ -216,6 +216,10 @@ public enum L10n {
         "dups.empty.desc": "Choose folders above and click \"Find Duplicates\" to locate identical copies.",
         "dups.keepOldest": "Keep Oldest",
         "dups.keepNewest": "Keep Newest",
+        "dups.keepOnlyThis": "Keep only this",
+        "dups.keepOnlyThis.help": "Keep this copy and mark all other copies in this group for deletion",
+        "dups.action.keep": "Keep",
+        "dups.action.delete": "Delete",
         "dups.copiesSelected": "%d copy(ies)",
         "dups.deleteBtn": "Delete Permanently",
 
@@ -452,6 +456,10 @@ public enum L10n {
         "dups.empty.desc": "Escolha as pastas acima e clique em \"Buscar Duplicados\" para localizar cópias idênticas.",
         "dups.keepOldest": "Manter Mais Antigo",
         "dups.keepNewest": "Manter Mais Recente",
+        "dups.keepOnlyThis": "Manter só este",
+        "dups.keepOnlyThis.help": "Mantém esta cópia e marca todas as outras cópias deste grupo para apagar",
+        "dups.action.keep": "Manter",
+        "dups.action.delete": "Apagar",
         "dups.copiesSelected": "%d cópia(s)",
         "dups.deleteBtn": "Apagar Permanentemente",
 

@@ -145,23 +145,12 @@ struct DuplicatesView: View {
             Divider().overlay(Color.white.opacity(0.08))
 
             ForEach(group.files) { file in
-                let isSelected = viewModel.selectedDuplicateFileIDs.contains(file.id)
-                let selectedInGroup = group.files.filter { viewModel.selectedDuplicateFileIDs.contains($0.id) }.count
-                let isLastUnselected = !isSelected && (selectedInGroup + 1 >= group.files.count)
+                let isMarkedToDelete = viewModel.selectedDuplicateFileIDs.contains(file.id)
 
                 HStack(spacing: 10) {
-                    Button {
-                        viewModel.toggleDuplicateFile(file, in: group)
-                    } label: {
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : (isLastUnselected ? "shield.fill" : "circle"))
-                            .font(.body)
-                            .foregroundStyle(isSelected ? .pink : (isLastUnselected ? .green : .white.opacity(0.35)))
-                            .padding(2)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isLastUnselected)
-                    .help(isLastUnselected ? viewModel.t("dups.protectedHelp") : viewModel.t("dups.selectHelp"))
+                    Image(systemName: isMarkedToDelete ? "trash.circle.fill" : "checkmark.shield.fill")
+                        .font(.title3)
+                        .foregroundStyle(isMarkedToDelete ? .red : .green)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(file.url.lastPathComponent)
@@ -176,25 +165,55 @@ struct DuplicatesView: View {
 
                     Spacer()
 
-                    if !isSelected {
-                        ExplainedBadge(
-                            text: viewModel.t("badge.keep"),
-                            explanation: viewModel.t("badge.keep.desc"),
-                            color: .green
-                        )
-                    } else {
-                        ExplainedBadge(
-                            text: viewModel.t("badge.remove"),
-                            explanation: viewModel.t("badge.remove.desc"),
-                            color: .red
-                        )
-                    }
-
                     if let modDate = file.modificationDate {
                         Text(modDate.formatted(date: .abbreviated, time: .shortened))
                             .font(.caption2)
                             .foregroundStyle(.white.opacity(0.55))
                     }
+
+                    if group.files.count > 2 {
+                        Button(viewModel.t("dups.keepOnlyThis")) {
+                            viewModel.keepOnlyDuplicateFile(file, in: group)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .help(viewModel.t("dups.keepOnlyThis.help"))
+                    }
+
+                    // Interactive Keep / Delete segmented selector
+                    HStack(spacing: 2) {
+                        Button {
+                            viewModel.setDuplicateFileAction(file, in: group, delete: false)
+                        } label: {
+                            Text(viewModel.t("dups.action.keep"))
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(
+                                    Capsule().fill(!isMarkedToDelete ? Color.green.opacity(0.85) : Color.clear)
+                                )
+                                .foregroundStyle(!isMarkedToDelete ? .white : .white.opacity(0.6))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            viewModel.setDuplicateFileAction(file, in: group, delete: true)
+                        } label: {
+                            Text(viewModel.t("dups.action.delete"))
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(
+                                    Capsule().fill(isMarkedToDelete ? Color.red.opacity(0.85) : Color.clear)
+                                )
+                                .foregroundStyle(isMarkedToDelete ? .white : .white.opacity(0.6))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(2)
+                    .background(Capsule().fill(Color.white.opacity(0.08)))
 
                     Button {
                         viewModel.revealInFinder(file.url)
@@ -207,7 +226,7 @@ struct DuplicatesView: View {
                     .buttonStyle(.plain)
                     .help(viewModel.t("common.revealFinder"))
                 }
-                .padding(.vertical, 3)
+                .padding(.vertical, 4)
             }
         }
         .padding(16)
