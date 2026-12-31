@@ -71,7 +71,7 @@ struct ContentView: View {
             .padding(.horizontal, 16)
 
             VStack(spacing: 6) {
-                ForEach(CleanerSection.allCases) { section in
+                ForEach(CleanerSection.mainSections) { section in
                     sidebarButton(for: section)
                 }
             }
@@ -94,53 +94,8 @@ struct ContentView: View {
                 .padding(.horizontal, 14)
             }
 
-            // Permissions shortcut & Language selector
-            VStack(spacing: 8) {
-                Button {
-                    viewModel.showPermissionsGuide = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: viewModel.hasFullDiskAccess ? "lock.open.fill" : "lock.shield.fill")
-                            .font(.caption)
-                            .foregroundStyle(viewModel.hasFullDiskAccess ? .green : .orange)
-                        Text(viewModel.t("sidebar.permissions"))
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.85))
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.45))
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .glassCard(cornerRadius: 10)
-                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
-
-                HStack(spacing: 6) {
-                    Image(systemName: "globe")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.65))
-                    Text(viewModel.t("sidebar.language"))
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.75))
-                    Spacer()
-                    Picker("", selection: $viewModel.language) {
-                        ForEach(AppLanguage.allCases) { lang in
-                            Text(lang.displayName).tag(lang)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(width: 106)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .glassCard(cornerRadius: 10)
-            }
-            .padding(.horizontal, 14)
+            sidebarButton(for: .settings)
+                .padding(.horizontal, 10)
 
             diskMiniCard
                 .padding(.horizontal, 14)
@@ -198,6 +153,7 @@ struct ContentView: View {
         case .uninstaller: return viewModel.unusedAppsBytes90Days
         case .leftovers: return viewModel.totalLeftoversBytes
         case .duplicates: return viewModel.totalReclaimableDuplicatesBytes
+        case .settings: return 0
         }
     }
 
@@ -317,6 +273,8 @@ struct ContentView: View {
             LeftoversView(viewModel: viewModel)
         case .duplicates:
             DuplicatesView(viewModel: viewModel)
+        case .settings:
+            SettingsView(viewModel: viewModel)
         }
     }
 }
