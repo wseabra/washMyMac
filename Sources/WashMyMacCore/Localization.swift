@@ -280,7 +280,7 @@ public enum L10n {
 
         // Dev & AI Agent Cleanup
         "dev.title": "Dev & AI Agent Cleanup",
-        "dev.desc": "Reclaim gigabytes from stale build outputs (node_modules, .build, target), Python venvs, tool caches, and worktrees left by Claude Code, Cursor, Codex, and more.",
+        "dev.desc": "Reclaim gigabytes from stale build outputs (node_modules, .build, target), Python venvs, Docker volumes/cache, and worktrees left by Claude Code, Cursor, Codex, and more.",
         "dev.scan": "Scan Dev & AI",
         "dev.scanning": "Scanning…",
         "dev.all": "All",
@@ -288,6 +288,7 @@ public enum L10n {
         "dev.cat.buildOutput": "Build Outputs",
         "dev.cat.virtualEnv": "Environments",
         "dev.cat.toolCache": "Tool Caches",
+        "dev.cat.docker": "Docker",
         "dev.folders": "Project roots:",
         "dev.addFolder": "Add Folder",
         "dev.selectSafe": "Select Safe Outputs",
@@ -600,7 +601,7 @@ public enum L10n {
 
         // Dev & AI Agent Cleanup
         "dev.title": "Limpeza Dev & Agentes IA",
-        "dev.desc": "Libere gigabytes removendo build outputs (node_modules, .build, target), venvs Python, caches de ferramentas e worktrees deixados por Claude Code, Cursor, Codex e outros.",
+        "dev.desc": "Libere gigabytes removendo build outputs (node_modules, .build, target), venvs Python, volumes/cache do Docker e worktrees deixados por Claude Code, Cursor, Codex e outros.",
         "dev.scan": "Varrer Dev & IA",
         "dev.scanning": "Varrendo…",
         "dev.all": "Todos",
@@ -608,6 +609,7 @@ public enum L10n {
         "dev.cat.buildOutput": "Build Outputs",
         "dev.cat.virtualEnv": "Ambientes (venv)",
         "dev.cat.toolCache": "Caches de Ferramentas",
+        "dev.cat.docker": "Docker",
         "dev.folders": "Pastas de projetos:",
         "dev.addFolder": "Adicionar Pasta",
         "dev.selectSafe": "Selecionar Seguros",

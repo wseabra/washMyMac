@@ -221,10 +221,12 @@ struct DevCleanupView: View {
                 }
 
                 HStack(spacing: 10) {
-                    Text(item.ageInDays == 0 ? viewModel.t("downloads.today") : viewModel.f("downloads.ageDays", item.ageInDays))
-                        .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.62))
-                    Text(item.url.path)
+                    if item.dockerTarget == nil {
+                        Text(item.ageInDays == 0 ? viewModel.t("downloads.today") : viewModel.f("downloads.ageDays", item.ageInDays))
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.62))
+                    }
+                    Text(item.dockerTarget?.displayPath ?? item.url.path)
                         .font(.caption2.monospaced())
                         .foregroundStyle(.white.opacity(0.45))
                         .lineLimit(1)
@@ -238,16 +240,18 @@ struct DevCleanupView: View {
                 .font(.subheadline.monospacedDigit().weight(.semibold))
                 .foregroundStyle(.white)
 
-            Button {
-                viewModel.revealInFinder(item.url)
-            } label: {
-                Image(systemName: "folder")
-                    .foregroundStyle(.white.opacity(0.6))
-                    .padding(4)
-                    .contentShape(Rectangle())
+            if item.dockerTarget == nil {
+                Button {
+                    viewModel.revealInFinder(item.url)
+                } label: {
+                    Image(systemName: "folder")
+                        .foregroundStyle(.white.opacity(0.6))
+                        .padding(4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(viewModel.t("common.revealFinder"))
             }
-            .buttonStyle(.plain)
-            .help(viewModel.t("common.revealFinder"))
         }
         .padding(.vertical, 4)
     }
@@ -258,6 +262,7 @@ struct DevCleanupView: View {
         case .buildOutput: return .cyan
         case .virtualEnv: return .mint
         case .toolCache: return .orange
+        case .docker: return .blue
         }
     }
 

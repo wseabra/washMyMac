@@ -5,6 +5,7 @@ public struct DevCleanupScanner: Sendable {
     public let projectDirectories: [URL]
     public let minimumItemBytes: Int64
     public let maxSearchDepth: Int
+    public let includeDocker: Bool
     public let referenceDate: Date
 
     private static let buildDirKinds: [String: String] = [
@@ -45,12 +46,14 @@ public struct DevCleanupScanner: Sendable {
         projectDirectories: [URL]? = nil,
         minimumItemBytes: Int64 = 1024 * 1024, // 1 MB default
         maxSearchDepth: Int = 5,
+        includeDocker: Bool = true,
         referenceDate: Date = Date()
     ) {
         self.homeDirectory = homeDirectory
         self.projectDirectories = projectDirectories ?? Self.defaultProjectDirectories(homeDirectory: homeDirectory)
         self.minimumItemBytes = max(1, minimumItemBytes)
         self.maxSearchDepth = max(1, maxSearchDepth)
+        self.includeDocker = includeDocker
         self.referenceDate = referenceDate
     }
 
@@ -174,6 +177,12 @@ public struct DevCleanupScanner: Sendable {
                 category: item.category,
                 safety: item.safety
             )
+        }
+
+        // 4. Docker unused volumes, build cache, dangling images & stopped containers
+        if includeDocker && !Task.isCancelled {
+            let dockerItems = await DockerScanner().scan(onProgress: onProgress)
+            results.append(contentsOf: dockerItems)
         }
 
         return results.sorted { $0.size > $1.size }

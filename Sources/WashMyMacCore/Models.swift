@@ -259,6 +259,7 @@ public enum DevArtifactCategory: String, Sendable, Codable, CaseIterable, Identi
     case buildOutput
     case virtualEnv
     case toolCache
+    case docker
 
     public var id: String { rawValue }
 
@@ -268,6 +269,7 @@ public enum DevArtifactCategory: String, Sendable, Codable, CaseIterable, Identi
         case .buildOutput: return "hammer.fill"
         case .virtualEnv: return "cube.box.fill"
         case .toolCache: return "tray.full.fill"
+        case .docker: return "shippingbox.circle.fill"
         }
     }
 
@@ -277,6 +279,23 @@ public enum DevArtifactCategory: String, Sendable, Codable, CaseIterable, Identi
         case .buildOutput: return L10n.t("dev.cat.buildOutput", lang: lang)
         case .virtualEnv: return L10n.t("dev.cat.virtualEnv", lang: lang)
         case .toolCache: return L10n.t("dev.cat.toolCache", lang: lang)
+        case .docker: return L10n.t("dev.cat.docker", lang: lang)
+        }
+    }
+}
+
+public enum DockerCleanupTarget: Hashable, Sendable, Codable {
+    case volume(name: String)
+    case buildCache
+    case danglingImage(id: String)
+    case stoppedContainer(id: String)
+
+    public var displayPath: String {
+        switch self {
+        case .volume(let name): return "docker://volume/\(name)"
+        case .buildCache: return "docker://build-cache"
+        case .danglingImage(let id): return "docker://image/\(id)"
+        case .stoppedContainer(let id): return "docker://container/\(id)"
         }
     }
 }
@@ -292,6 +311,7 @@ public struct DevArtifactItem: Identifiable, Hashable, Sendable {
     public let safety: SafetyLevel
     public let modifiedDate: Date?
     public let ageInDays: Int
+    public let dockerTarget: DockerCleanupTarget?
 
     public init(
         id: UUID = UUID(),
@@ -303,7 +323,8 @@ public struct DevArtifactItem: Identifiable, Hashable, Sendable {
         category: DevArtifactCategory,
         safety: SafetyLevel,
         modifiedDate: Date?,
-        ageInDays: Int
+        ageInDays: Int,
+        dockerTarget: DockerCleanupTarget? = nil
     ) {
         self.id = id
         self.name = name
@@ -315,6 +336,7 @@ public struct DevArtifactItem: Identifiable, Hashable, Sendable {
         self.safety = safety
         self.modifiedDate = modifiedDate
         self.ageInDays = ageInDays
+        self.dockerTarget = dockerTarget
     }
 }
 

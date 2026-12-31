@@ -52,8 +52,31 @@ struct PendingDeletion: Identifiable {
     let subtitle: String
     let logSummary: String
     let urls: [URL]
+    let dockerTargets: [(target: DockerCleanupTarget, estimatedBytes: Int64)]
     let estimatedBytes: Int64
     let sourceSection: CleanerSection
+
+    var allDisplayPaths: [String] {
+        urls.map(\.path) + dockerTargets.map(\.target.displayPath)
+    }
+
+    init(
+        title: String,
+        subtitle: String,
+        logSummary: String,
+        urls: [URL],
+        dockerTargets: [(target: DockerCleanupTarget, estimatedBytes: Int64)] = [],
+        estimatedBytes: Int64,
+        sourceSection: CleanerSection
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.logSummary = logSummary
+        self.urls = urls
+        self.dockerTargets = dockerTargets
+        self.estimatedBytes = estimatedBytes
+        self.sourceSection = sourceSection
+    }
 }
 
 @MainActor
@@ -684,11 +707,17 @@ final class CleanerViewModel {
     func requestDeleteSelectedDevArtifacts() {
         let items = devArtifacts.filter { selectedDevArtifactIDs.contains($0.id) }
         guard !items.isEmpty else { return }
+        let fileURLs = items.filter { $0.dockerTarget == nil }.map(\.url)
+        let dockerEntries: [(target: DockerCleanupTarget, estimatedBytes: Int64)] = items.compactMap { item in
+            guard let target = item.dockerTarget else { return nil }
+            return (target: target, estimatedBytes: item.size)
+        }
         pendingDeletion = PendingDeletion(
             title: f("confirm.dev.title", items.count),
             subtitle: t("confirm.dev.sub"),
             logSummary: f("log.summary.dev", items.count),
-            urls: items.map(\.url),
+            urls: fileURLs,
+            dockerTargets: dockerEntries,
             estimatedBytes: items.reduce(0) { $0 + $1.size },
             sourceSection: .devCleanup
         )
@@ -701,33 +730,59 @@ final class CleanerViewModel {
         statusMessage = t("status.deleting")
 
         Task {
-            let report = await DeletionEngine().permanentlyDelete(urls: pending.urls) { msg in
-                Task { @MainActor in self.statusMessage = msg }
+            let fileReport: DeletionReport
+            if !pending.urls.isEmpty {
+                fileReport = await DeletionEngine().permanentlyDelete(urls: pending.urls) { msg in
+                    Task { @MainActor in self.statusMessage = msg }
+                }
+            } else {
+                fileReport = DeletionReport(deletedItems: [], freedBytes: 0, failures: [])
             }
 
-            let deletedSet = Set(report.deletedURLs.map { $0.standardizedFileURL.path })
+            let dockerReport: DeletionReport
+            if !pending.dockerTargets.isEmpty {
+                dockerReport = await DockerScanner().clean(targets: pending.dockerTargets) { msg in
+                    Task { @MainActor in self.statusMessage = msg }
+                }
+            } else {
+                dockerReport = DeletionReport(deletedItems: [], freedBytes: 0, failures: [])
+            }
 
-            self.cacheItems.removeAll { deletedSet.contains($0.url.standardizedFileURL.path) }
+            let report = DeletionReport(
+                deletedItems: fileReport.deletedItems + dockerReport.deletedItems,
+                freedBytes: fileReport.freedBytes + dockerReport.freedBytes,
+                failures: fileReport.failures + dockerReport.failures
+            )
+
+            let deletedFilePaths = Set(fileReport.deletedURLs.map { $0.standardizedFileURL.path })
+            let deletedDockerPaths = Set(dockerReport.deletedURLs.map(\.absoluteString))
+
+            self.cacheItems.removeAll { deletedFilePaths.contains($0.url.standardizedFileURL.path) }
             self.selectedCacheIDs = self.selectedCacheIDs.intersection(Set(self.cacheItems.map(\.id)))
 
-            self.installedApps.removeAll { deletedSet.contains($0.url.standardizedFileURL.path) }
+            self.installedApps.removeAll { deletedFilePaths.contains($0.url.standardizedFileURL.path) }
             self.selectedAppIDs = self.selectedAppIDs.intersection(Set(self.installedApps.map(\.id)))
 
-            self.leftoverItems.removeAll { deletedSet.contains($0.url.standardizedFileURL.path) }
+            self.leftoverItems.removeAll { deletedFilePaths.contains($0.url.standardizedFileURL.path) }
             self.selectedLeftoverIDs = self.selectedLeftoverIDs.intersection(Set(self.leftoverItems.map(\.id)))
 
             self.duplicateGroups = self.duplicateGroups.compactMap { group in
-                let remaining = group.files.filter { !deletedSet.contains($0.url.standardizedFileURL.path) }
+                let remaining = group.files.filter { !deletedFilePaths.contains($0.url.standardizedFileURL.path) }
                 guard remaining.count > 1 else { return nil }
                 return DuplicateGroup(id: group.id, sha256: group.sha256, fileSize: group.fileSize, files: remaining)
             }
             let validDupIDs = Set(self.duplicateGroups.flatMap(\.files).map(\.id))
             self.selectedDuplicateFileIDs = self.selectedDuplicateFileIDs.intersection(validDupIDs)
 
-            self.downloadItems.removeAll { deletedSet.contains($0.url.standardizedFileURL.path) }
+            self.downloadItems.removeAll { deletedFilePaths.contains($0.url.standardizedFileURL.path) }
             self.selectedDownloadIDs = self.selectedDownloadIDs.intersection(Set(self.downloadItems.map(\.id)))
 
-            self.devArtifacts.removeAll { deletedSet.contains($0.url.standardizedFileURL.path) }
+            self.devArtifacts.removeAll { item in
+                if let dockerTarget = item.dockerTarget {
+                    return deletedDockerPaths.contains(dockerTarget.displayPath)
+                }
+                return deletedFilePaths.contains(item.url.standardizedFileURL.path)
+            }
             self.selectedDevArtifactIDs = self.selectedDevArtifactIDs.intersection(Set(self.devArtifacts.map(\.id)))
 
             self.totalFreedThisSession += report.freedBytes

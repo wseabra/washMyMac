@@ -288,7 +288,8 @@ struct WashMyMacCoreTests {
         let scanner = DevCleanupScanner(
             homeDirectory: home,
             projectDirectories: [repos],
-            minimumItemBytes: 1024
+            minimumItemBytes: 1024,
+            includeDocker: false
         )
         let items = await scanner.scan()
 
@@ -298,5 +299,53 @@ struct WashMyMacCoreTests {
         #expect(items.contains { $0.name == "target" && $0.category == .buildOutput })
         #expect(items.contains { $0.name == ".venv" && $0.category == .virtualEnv })
         #expect(!items.contains { $0.url.path.contains("src/index.ts") })
+    }
+
+    @Test func dockerScannerParsersExtractUnusedVolumesCacheImagesAndContainers() {
+        #expect(DockerScanner.parseDockerSize("1.5GB") == 1_500_000_000)
+        #expect(DockerScanner.parseDockerSize("350MB") == 350_000_000)
+        #expect(DockerScanner.parseDockerSize("12.5kB") == 12_500)
+        #expect(DockerScanner.parseDockerSize("0B") == 0)
+        #expect(DockerScanner.parseDockerSize("4.2MB (virtual 120MB)") == 4_200_000)
+
+        let dfVerbose = """
+        Images space usage:
+
+        REPOSITORY   TAG   IMAGE ID   CREATED   SIZE   SHARED SIZE   UNIQUE SIZE   CONTAINERS
+
+        Local Volumes space usage:
+
+        VOLUME NAME          LINKS     SIZE
+        active_pg_data       1         2.4GB
+        orphan_vol_old       0         1.25GB
+        unused_cache_vol     0         420MB
+
+        Build cache usage: 3.1GB
+        """
+        let unusedVols = DockerScanner.parseUnusedVolumes(fromSystemDFVerbose: dfVerbose)
+        #expect(unusedVols.count == 2)
+        #expect(unusedVols.contains { $0.name == "orphan_vol_old" && $0.sizeBytes == 1_250_000_000 })
+        #expect(unusedVols.contains { $0.name == "unused_cache_vol" && $0.sizeBytes == 420_000_000 })
+        #expect(!unusedVols.contains { $0.name == "active_pg_data" })
+
+        let dfSummary = """
+        Images\t5.2GB\t2.1GB (40%)
+        Containers\t120MB\t50MB (41%)
+        Local Volumes\t4.07GB\t1.67GB (41%)
+        Build Cache\t3.1GB\t3.1GB
+        """
+        #expect(DockerScanner.parseBuildCacheBytes(fromSystemDFSummary: dfSummary) == 3_100_000_000)
+
+        let danglingOut = "sha256:abc123\t<none>:<none>\t640MB\n"
+        let images = DockerScanner.parseDanglingImages(danglingOut)
+        #expect(images.count == 1)
+        #expect(images.first?.id == "sha256:abc123")
+        #expect(images.first?.sizeBytes == 640_000_000)
+
+        let psOut = "deadbeef01\told_worker\tpython:3.12\t18MB (virtual 210MB)\n"
+        let containers = DockerScanner.parseStoppedContainers(psOut)
+        #expect(containers.count == 1)
+        #expect(containers.first?.name == "old_worker")
+        #expect(containers.first?.sizeBytes == 18_000_000)
     }
 }

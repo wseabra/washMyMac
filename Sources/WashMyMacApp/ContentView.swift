@@ -380,12 +380,12 @@ struct PermanentDeletionConfirmSheet: View {
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
-                    ForEach(pending.urls, id: \.self) { url in
+                    ForEach(pending.allDisplayPaths, id: \.self) { path in
                         HStack(spacing: 8) {
-                            Image(systemName: "doc.fill")
+                            Image(systemName: path.hasPrefix("docker://") ? "shippingbox.circle.fill" : "doc.fill")
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            Text(url.path)
+                                .foregroundStyle(path.hasPrefix("docker://") ? .cyan : .secondary)
+                            Text(path)
                                 .font(.system(.caption, design: .monospaced))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
