@@ -20,7 +20,11 @@ Clone nativo do CleanMyMac em **SwiftUI + Swift**, focado em liberar espaço em 
 
 1. Baixe o arquivo `WashMyMac-1.0.0.dmg` na página de **Releases**.
 2. Abra o `.dmg` e arraste **WashMyMac.app** para a pasta **Applications**.
-3. Como o app não é notarizado na Apple Developer Store, na primeira abertura clique com o botão direito em `WashMyMac.app` → **Abrir** (ou libere em *Ajustes do Sistema → Privacidade e Segurança*).
+3. Como o app usa assinatura *ad-hoc* (não notarizado na Apple Developer Store), o macOS pode exibir *"WashMyMac está danificado e não pode ser aberto"* ao baixar pelo navegador por causa da quarentena do Gatekeeper. Para liberar na primeira vez, execute no Terminal:
+   ```bash
+   xattr -cr /Applications/WashMyMac.app
+   ```
+   Depois abra o app normalmente!
 4. Para varredura completa de caches do Safari/Mail e restos protegidos, conceda **Acesso Total ao Disco** seguindo o guia integrado na aba **Configurações**.
 
 ## Desenvolvimento e Build

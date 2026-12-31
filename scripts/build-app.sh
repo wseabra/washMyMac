@@ -61,5 +61,11 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 </plist>
 EOF
 
+# Ad-hoc sign the bundle by default (or use CODESIGN_IDENTITY if provided)
+SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
+echo "Code-signing ${APP_NAME}.app with identity: ${SIGN_IDENTITY}..."
+codesign --force --deep --sign "$SIGN_IDENTITY" "$BUNDLE_DIR"
+codesign --verify --deep --strict "$BUNDLE_DIR"
+
 touch "$BUNDLE_DIR"
 echo "App bundle created at: $BUNDLE_DIR"
