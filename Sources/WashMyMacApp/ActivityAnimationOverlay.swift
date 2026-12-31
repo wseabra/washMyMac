@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 enum ActivityAnimationMode {
@@ -15,15 +14,14 @@ struct ActivityAnimationOverlay: View {
 
     var body: some View {
         ZStack {
-            // Frosted dim backdrop over main content area
             Color(red: 0.05, green: 0.04, blue: 0.12)
                 .opacity(0.76)
                 .background(.ultraThinMaterial.opacity(0.65))
                 .ignoresSafeArea()
 
             VStack(spacing: 22) {
-                animatedEmblem
-                    .frame(width: 200, height: 200)
+                macWashingScene
+                    .frame(width: 240, height: 190)
 
                 VStack(spacing: 6) {
                     Text(title)
@@ -32,10 +30,10 @@ struct ActivityAnimationOverlay: View {
 
                     Text(subtitle)
                         .font(.callout)
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(.white.opacity(0.76))
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
-                        .frame(maxWidth: 360)
+                        .frame(maxWidth: 370)
                         .contentTransition(.numericText())
                 }
 
@@ -54,20 +52,17 @@ struct ActivityAnimationOverlay: View {
                     .padding(.top, 4)
                 }
             }
-            .padding(.horizontal, 40)
+            .padding(.horizontal, 42)
             .padding(.vertical, 34)
             .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color(red: 0.11, green: 0.09, blue: 0.22).opacity(0.92))
+                    .fill(Color(red: 0.11, green: 0.09, blue: 0.22).opacity(0.94))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.22),
-                                Color.white.opacity(0.06)
-                            ],
+                            colors: [Color.white.opacity(0.22), Color.white.opacity(0.06)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
@@ -78,163 +73,291 @@ struct ActivityAnimationOverlay: View {
         }
     }
 
-    private var animatedEmblem: some View {
+    private var macWashingScene: some View {
         TimelineView(.animation) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
+            let speed = mode == .cleaning ? 3.4 : 2.1
+
+            // Smooth figure-eight scrubbing motion across the Mac screen
+            let spongeX = CGFloat(sin(t * speed) * 44.0)
+            let spongeY = CGFloat(sin(t * speed * 2.0) * 14.0 - 12.0)
+            let spongeTilt = cos(t * speed) * 14.0 - 12.0
 
             ZStack {
-                if mode == .scanning {
-                    scanningCanvas(t: t)
-                } else {
-                    cleaningCanvas(t: t)
-                }
-
-                // Floating center app icon or emblem
-                centerBadge(t: t)
-            }
-        }
-    }
-
-    private func scanningCanvas(t: Double) -> some View {
-        ZStack {
-            // 3 expanding sonar / radar pulse rings
-            ForEach(0..<3, id: \.self) { index in
-                let phase = (t * 0.48 + Double(index) / 3.0).truncatingRemainder(dividingBy: 1.0)
-                Circle()
-                    .stroke(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.18, green: 0.82, blue: 0.96),
-                                Color(red: 0.62, green: 0.36, blue: 0.98)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 2.2
-                    )
-                    .frame(width: 72 + phase * 124, height: 72 + phase * 124)
-                    .opacity((1.0 - phase) * 0.78)
-            }
-
-            // Rotating radar sweep arc
-            Circle()
-                .trim(from: 0.0, to: 0.28)
-                .stroke(
-                    AngularGradient(
-                        colors: [
-                            Color.clear,
-                            Color(red: 0.18, green: 0.85, blue: 0.98).opacity(0.95)
-                        ],
-                        center: .center
-                    ),
-                    style: StrokeStyle(lineWidth: 5, lineCap: .round)
-                )
-                .frame(width: 146, height: 146)
-                .rotationEffect(.degrees(t * 155))
-
-            // Orbiting sparkle dots
-            ForEach(0..<5, id: \.self) { i in
-                let angle = t * (1.2 + Double(i) * 0.18) + Double(i) * 1.25
-                let radius: CGFloat = 62 + CGFloat(i % 2) * 18
-                Image(systemName: "sparkle")
-                    .font(.system(size: CGFloat(8 + (i % 3) * 3), weight: .bold))
-                    .foregroundStyle(i % 2 == 0 ? Color.cyan : Color.pink.opacity(0.9))
-                    .offset(
-                        x: cos(angle) * radius,
-                        y: sin(angle) * radius
-                    )
-                    .opacity(0.45 + 0.55 * abs(sin(t * 2.2 + Double(i))))
-            }
-        }
-    }
-
-    private func cleaningCanvas(t: Double) -> some View {
-        ZStack {
-            // Vibrant magenta-cyan washing halo
-            Circle()
-                .stroke(
-                    AngularGradient(
-                        colors: [
-                            Color(red: 0.95, green: 0.28, blue: 0.62),
-                            Color(red: 0.48, green: 0.34, blue: 0.98),
-                            Color(red: 0.14, green: 0.82, blue: 0.95),
-                            Color(red: 0.95, green: 0.28, blue: 0.62)
-                        ],
-                        center: .center
-                    ),
-                    style: StrokeStyle(lineWidth: 6, lineCap: .round)
-                )
-                .frame(width: 136, height: 136)
-                .rotationEffect(.degrees(t * 220))
-                .blur(radius: 1.5)
-
-            // Counter-rotating dashed shimmer ring
-            Circle()
-                .stroke(
-                    Color.white.opacity(0.32),
-                    style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [8, 12])
-                )
-                .frame(width: 160, height: 160)
-                .rotationEffect(.degrees(-t * 110))
-
-            // Rising / swirling clean bubbles & sparkles
-            ForEach(0..<8, id: \.self) { i in
-                let progress = (t * 0.72 + Double(i) * 0.125).truncatingRemainder(dividingBy: 1.0)
-                let angle = Double(i) * (.pi / 4.0) + t * 1.4
-                let dist = CGFloat(92.0 * (1.0 - progress) + 28.0)
-                let scale = CGFloat(0.4 + sin(progress * .pi) * 0.9)
-
+                // Soft ambient glow behind the Mac
                 Circle()
                     .fill(
-                        i % 2 == 0
-                            ? Color(red: 0.20, green: 0.86, blue: 0.98)
-                            : Color(red: 0.95, green: 0.36, blue: 0.68)
+                        RadialGradient(
+                            colors: [
+                                (mode == .cleaning ? Color.pink : Color.cyan).opacity(0.32),
+                                Color.purple.opacity(0.14),
+                                Color.clear
+                            ],
+                            center: .center,
+                            startRadius: 12,
+                            endRadius: 105
+                        )
                     )
-                    .frame(width: 9, height: 9)
-                    .scaleEffect(scale)
-                    .offset(x: cos(angle) * dist, y: sin(angle) * dist)
-                    .opacity(sin(progress * .pi) * 0.9)
+                    .frame(width: 210, height: 210)
+
+                // Stylized silver MacBook / Mac display
+                macIllustration(t: t, spongeX: spongeX)
+                    .offset(y: 6)
+
+                // Floating translucent soap bubbles rising from the sponge
+                soapBubblesLayer(t: t, originX: spongeX, originY: spongeY)
+
+                // Animated 3D-style cleaning sponge scrubbing the screen
+                spongeIllustration
+                    .rotationEffect(.degrees(spongeTilt))
+                    .offset(x: spongeX, y: spongeY)
+                    .shadow(color: Color.black.opacity(0.35), radius: 8, x: 2, y: 6)
+
+                // Crisp 4-point sparkles gleaming on the freshly wiped screen
+                sparklesLayer(t: t)
             }
         }
     }
 
-    private func centerBadge(t: Double) -> some View {
-        let bob = sin(t * 2.8) * 4.0
-        let pulse = 1.0 + sin(t * 3.2) * 0.035
+    private func macIllustration(t: Double, spongeX: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            // Lid / Screen bezel
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(white: 0.88),
+                                Color(white: 0.68)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 158, height: 106)
 
-        return ZStack {
-            Circle()
+                // Dark inner bezel
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color(red: 0.08, green: 0.09, blue: 0.14))
+                    .frame(width: 150, height: 98)
+
+                // Glowing screen
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.14, green: 0.56, blue: 0.96),
+                                    Color(red: 0.45, green: 0.25, blue: 0.88),
+                                    Color(red: 0.86, green: 0.24, blue: 0.58)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+
+                    // Diagonal glossy shine sweep across the screen
+                    let sweep = CGFloat(((t * 0.65).truncatingRemainder(dividingBy: 1.0)) * 220.0 - 110.0)
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.clear,
+                                    Color.white.opacity(0.38),
+                                    Color.clear
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: 44, height: 140)
+                        .rotationEffect(.degrees(24))
+                        .offset(x: sweep)
+
+                    // Subtle soap-foam trail behind the sponge
+                    Ellipse()
+                        .fill(Color.white.opacity(0.26))
+                        .frame(width: 58, height: 22)
+                        .blur(radius: 6)
+                        .offset(x: spongeX * 0.65, y: -6)
+
+                    // Scanning light bar in scanning mode
+                    if mode == .scanning {
+                        let scanY = CGFloat(sin(t * 2.6) * 34.0)
+                        Rectangle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.clear, Color.cyan.opacity(0.85), Color.clear],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(height: 12)
+                            .offset(y: scanY)
+                    }
+                }
+                .frame(width: 138, height: 86)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+                // Tiny webcam dot
+                Circle()
+                    .fill(Color.white.opacity(0.35))
+                    .frame(width: 3, height: 3)
+                    .offset(y: -46)
+            }
+
+            // Aluminum MacBook base
+            ZStack {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(white: 0.85), Color(white: 0.62)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 190, height: 9)
+
+                // Trackpad notch
+                Capsule()
+                    .fill(Color(white: 0.52))
+                    .frame(width: 28, height: 3)
+                    .offset(y: -2)
+            }
+            .shadow(color: Color.black.opacity(0.35), radius: 8, y: 6)
+        }
+    }
+
+    private var spongeIllustration: some View {
+        ZStack {
+            // Soft green scrubbing pad underside
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .fill(
-                    RadialGradient(
+                    LinearGradient(
                         colors: [
-                            (mode == .scanning ? Color.cyan : Color.pink).opacity(0.38),
-                            Color.clear
+                            Color(red: 0.24, green: 0.78, blue: 0.44),
+                            Color(red: 0.14, green: 0.58, blue: 0.34)
                         ],
-                        center: .center,
-                        startRadius: 10,
-                        endRadius: 62
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
                 )
-                .frame(width: 120, height: 120)
+                .frame(width: 62, height: 40)
+                .offset(y: 6)
 
-            if let icon = NSApplication.shared.applicationIconImage {
-                Image(nsImage: icon)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 78, height: 78)
-                    .shadow(color: Color.black.opacity(0.35), radius: 10, y: 4)
-            } else {
+            // Plump yellow foam top
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 1.0, green: 0.90, blue: 0.34),
+                            Color(red: 0.97, green: 0.74, blue: 0.15)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.38), lineWidth: 1.2)
+                )
+                .frame(width: 62, height: 36)
+
+            // Cute sponge pores
+            Group {
+                Circle().fill(Color(red: 0.82, green: 0.56, blue: 0.08).opacity(0.55))
+                    .frame(width: 6, height: 6).offset(x: -16, y: -6)
+                Circle().fill(Color(red: 0.82, green: 0.56, blue: 0.08).opacity(0.45))
+                    .frame(width: 4.5, height: 4.5).offset(x: -4, y: 4)
+                Circle().fill(Color(red: 0.82, green: 0.56, blue: 0.08).opacity(0.5))
+                    .frame(width: 7, height: 7).offset(x: 14, y: -5)
+                Circle().fill(Color(red: 0.82, green: 0.56, blue: 0.08).opacity(0.4))
+                    .frame(width: 4, height: 4).offset(x: 19, y: 6)
+                Circle().fill(Color(red: 0.82, green: 0.56, blue: 0.08).opacity(0.45))
+                    .frame(width: 5, height: 5).offset(x: -18, y: 7)
+                Circle().fill(Color(red: 0.82, green: 0.56, blue: 0.08).opacity(0.4))
+                    .frame(width: 3.5, height: 3.5).offset(x: 4, y: -9)
+            }
+
+            // Glossy foam suds on the corner of the sponge
+            Circle()
+                .fill(Color.white.opacity(0.75))
+                .frame(width: 12, height: 12)
+                .offset(x: -24, y: 12)
+            Circle()
+                .fill(Color.white.opacity(0.65))
+                .frame(width: 8, height: 8)
+                .offset(x: -15, y: 16)
+        }
+    }
+
+    private func soapBubblesLayer(t: Double, originX: CGFloat, originY: CGFloat) -> some View {
+        let count = mode == .cleaning ? 11 : 7
+        return ZStack {
+            ForEach(0..<count, id: \.self) { i in
+                let seed = Double(i)
+                let life = (t * (0.58 + (seed.truncatingRemainder(dividingBy: 3)) * 0.14) + seed * 0.19)
+                    .truncatingRemainder(dividingBy: 1.0)
+                let driftX = CGFloat(sin(seed * 2.4 + t * 1.8) * 24.0 + (seed - Double(count) / 2.0) * 11.0)
+                let riseY = CGFloat(-life * 76.0)
+                let diameter = CGFloat(8 + (i % 4) * 4)
+                let opacity = sin(life * .pi) * 0.92
+
                 ZStack {
                     Circle()
-                        .fill(mode == .scanning ? WashTheme.cyanGradient : WashTheme.accentGradient)
-                        .frame(width: 72, height: 72)
-                    Image(systemName: mode == .scanning ? "magnifyingglass" : "sparkles")
-                        .font(.system(size: 30, weight: .bold))
-                        .foregroundStyle(.white)
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    Color.white.opacity(0.18),
+                                    Color(red: 0.45, green: 0.88, blue: 1.0).opacity(0.32),
+                                    Color(red: 0.95, green: 0.48, blue: 0.82).opacity(0.28)
+                                ],
+                                center: .center,
+                                startRadius: 1,
+                                endRadius: diameter * 0.6
+                            )
+                        )
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.85), Color.cyan.opacity(0.55), Color.pink.opacity(0.45)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1.1
+                        )
+                    // Specular highlight dot on bubble
+                    Circle()
+                        .fill(Color.white.opacity(0.9))
+                        .frame(width: diameter * 0.28, height: diameter * 0.28)
+                        .offset(x: -diameter * 0.2, y: -diameter * 0.2)
                 }
+                .frame(width: diameter, height: diameter)
+                .scaleEffect(0.65 + sin(life * .pi) * 0.45)
+                .offset(x: originX * 0.45 + driftX, y: originY + riseY)
+                .opacity(opacity)
             }
         }
-        .scaleEffect(pulse)
-        .offset(y: bob)
+    }
+
+    private func sparklesLayer(t: Double) -> some View {
+        let positions: [(CGFloat, CGFloat, Double, CGFloat)] = [
+            (-58, -42, 0.0, 14),
+            (62, -34, 1.3, 12),
+            (-42, 18, 2.5, 10),
+            (54, 12, 3.7, 13)
+        ]
+        return ZStack {
+            ForEach(0..<positions.count, id: \.self) { i in
+                let p = positions[i]
+                let pulse = max(0, sin(t * 3.0 + p.2))
+                Image(systemName: "sparkle")
+                    .font(.system(size: p.3, weight: .bold))
+                    .foregroundStyle(.white)
+                    .scaleEffect(0.4 + pulse * 0.85)
+                    .opacity(pulse)
+                    .offset(x: p.0, y: p.1)
+            }
+        }
     }
 }
