@@ -117,7 +117,8 @@ public enum L10n {
         "confirm.leftovers.title": "Permanently delete %d leftover item(s)?",
         "confirm.leftovers.sub": "These orphaned files will be permanently erased from disk.",
         "confirm.duplicates.title": "Permanently delete %d duplicate file(s)?",
-        "confirm.duplicates.sub": "At least 1 original copy in each group is protected. Selected copies will be permanently erased.",
+        "confirm.duplicates.sub": "Selected copies will be permanently erased from disk.",
+        "confirm.duplicates.subAllDeletedWarning": "Warning: %d group(s) have ALL copies marked for deletion. Selected files will be permanently erased.",
 
         // Badges & Legend
         "badge.safe": "Safe",
@@ -220,6 +221,9 @@ public enum L10n {
         "dups.keepOnlyThis.help": "Keep this copy and mark all other copies in this group for deletion",
         "dups.action.keep": "Keep",
         "dups.action.delete": "Delete",
+        "dups.group.keepAll": "Keep all",
+        "dups.group.keepOne": "Keep 1",
+        "dups.group.deleteAll": "Delete all",
         "dups.copiesSelected": "%d copy(ies)",
         "dups.deleteBtn": "Delete Permanently",
 
@@ -357,7 +361,8 @@ public enum L10n {
         "confirm.leftovers.title": "Apagar %d resto(s) de aplicativos permanentemente?",
         "confirm.leftovers.sub": "Estes arquivos órfãos serão excluídos definitivamente do disco.",
         "confirm.duplicates.title": "Apagar %d arquivo(s) duplicado(s) permanentemente?",
-        "confirm.duplicates.sub": "Pelo menos 1 cópia original de cada grupo será preservada. As cópias selecionadas serão removidas definitivamente.",
+        "confirm.duplicates.sub": "As cópias selecionadas serão removidas definitivamente do disco.",
+        "confirm.duplicates.subAllDeletedWarning": "Atenção: %d grupo(s) estão com TODAS as cópias marcadas para exclusão. Os arquivos selecionados serão removidos definitivamente.",
 
         // Badges & Legend
         "badge.safe": "Seguro",
@@ -460,6 +465,9 @@ public enum L10n {
         "dups.keepOnlyThis.help": "Mantém esta cópia e marca todas as outras cópias deste grupo para apagar",
         "dups.action.keep": "Manter",
         "dups.action.delete": "Apagar",
+        "dups.group.keepAll": "Manter todos",
+        "dups.group.keepOne": "Manter 1",
+        "dups.group.deleteAll": "Apagar todos",
         "dups.copiesSelected": "%d cópia(s)",
         "dups.deleteBtn": "Apagar Permanentemente",
 

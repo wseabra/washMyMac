@@ -119,27 +119,60 @@ struct DuplicatesView: View {
     }
 
     private func duplicateGroupCard(_ group: DuplicateGroup) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
+        let groupMode = viewModel.duplicateGroupMode(for: group)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
                 Image(systemName: "doc.on.doc.fill")
                     .foregroundStyle(.mint)
                 Text(group.displayName)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 Text(viewModel.f("dups.copies", group.files.count))
                     .font(.caption2.weight(.semibold))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(Color.mint.opacity(0.2)))
                     .foregroundStyle(.mint)
+
                 Spacer()
+
                 Text(viewModel.f(
                     "dups.eachReclaim",
                     FileSystemHelpers.formatBytes(group.fileSize),
                     FileSystemHelpers.formatBytes(group.reclaimableSize)
                 ))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.white.opacity(0.75))
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.white.opacity(0.7))
+
+                // Compact triple group selector: Keep all | Keep 1 | Delete all
+                HStack(spacing: 2) {
+                    groupModePill(
+                        label: viewModel.t("dups.group.keepAll"),
+                        isActive: groupMode == .keepAll,
+                        activeColor: .green
+                    ) {
+                        viewModel.setDuplicateGroupMode(.keepAll, for: group)
+                    }
+                    groupModePill(
+                        label: viewModel.t("dups.group.keepOne"),
+                        isActive: groupMode == .keepOne,
+                        activeColor: .purple
+                    ) {
+                        viewModel.setDuplicateGroupMode(.keepOne, for: group)
+                    }
+                    groupModePill(
+                        label: viewModel.t("dups.group.deleteAll"),
+                        isActive: groupMode == .deleteAll,
+                        activeColor: .red
+                    ) {
+                        viewModel.setDuplicateGroupMode(.deleteAll, for: group)
+                    }
+                }
+                .padding(2)
+                .background(Capsule().fill(Color.white.opacity(0.08)))
             }
 
             Divider().overlay(Color.white.opacity(0.08))
@@ -231,6 +264,26 @@ struct DuplicatesView: View {
         }
         .padding(16)
         .glassCard(cornerRadius: 14)
+    }
+
+    private func groupModePill(
+        label: String,
+        isActive: Bool,
+        activeColor: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 10.5, weight: .semibold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(
+                    Capsule().fill(isActive ? activeColor.opacity(0.85) : Color.clear)
+                )
+                .foregroundStyle(isActive ? .white : .white.opacity(0.65))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private var emptyState: some View {

@@ -367,25 +367,80 @@ final class CleanerViewModel {
         selectedDuplicateFileIDs = selection
     }
 
+    enum DuplicateGroupMode {
+        case keepAll
+        case keepOne
+        case deleteAll
+        case custom
+    }
+
+    func duplicateGroupMode(for group: DuplicateGroup) -> DuplicateGroupMode {
+        let deletedCount = group.files.filter { selectedDuplicateFileIDs.contains($0.id) }.count
+        if deletedCount == 0 {
+            return .keepAll
+        } else if deletedCount == group.files.count {
+            return .deleteAll
+        } else if deletedCount == group.files.count - 1 {
+            return .keepOne
+        }
+        return .custom
+    }
+
+    func setDuplicateGroupMode(_ mode: DuplicateGroupMode, for group: DuplicateGroup) {
+        switch mode {
+        case .keepAll:
+            for file in group.files {
+                selectedDuplicateFileIDs.remove(file.id)
+            }
+        case .keepOne:
+            guard let first = group.files.first else { return }
+            selectedDuplicateFileIDs.remove(first.id)
+            for file in group.files.dropFirst() {
+                selectedDuplicateFileIDs.insert(file.id)
+            }
+        case .deleteAll:
+            for file in group.files {
+                selectedDuplicateFileIDs.insert(file.id)
+            }
+        case .custom:
+            break
+        }
+    }
+
     func toggleDuplicateFile(_ file: DuplicateFile, in group: DuplicateGroup) {
         let currentlyMarkedToDelete = selectedDuplicateFileIDs.contains(file.id)
         setDuplicateFileAction(file, in: group, delete: !currentlyMarkedToDelete)
     }
 
     func setDuplicateFileAction(_ file: DuplicateFile, in group: DuplicateGroup, delete: Bool) {
+        let currentMode = duplicateGroupMode(for: group)
+        let otherFiles = group.files.filter { $0.id != file.id }
+
         if !delete {
-            selectedDuplicateFileIDs.remove(file.id)
+            // User clicked "Keep" on this file.
+            // If the group was in "Keep 1" mode and this file was marked to delete,
+            // swap so this file becomes the kept one and the others become Delete!
+            if currentMode == .keepOne && selectedDuplicateFileIDs.contains(file.id) {
+                selectedDuplicateFileIDs.remove(file.id)
+                for other in otherFiles {
+                    selectedDuplicateFileIDs.insert(other.id)
+                }
+            } else {
+                selectedDuplicateFileIDs.remove(file.id)
+            }
             return
         }
 
-        // Mark this file for deletion, but if it would leave 0 kept copies in the group,
-        // automatically promote another copy in the group to Keep so the user can swap in 1 click.
-        let otherFiles = group.files.filter { $0.id != file.id }
-        let otherKept = otherFiles.filter { !selectedDuplicateFileIDs.contains($0.id) }
-        if otherKept.isEmpty, let replacementToKeep = otherFiles.first {
-            selectedDuplicateFileIDs.remove(replacementToKeep.id)
+        // User clicked "Delete" on this file.
+        // If this was the sole kept file (Keep 1 mode), swap so another copy becomes Keep.
+        if currentMode == .keepOne && !selectedDuplicateFileIDs.contains(file.id) {
+            if let replacementToKeep = otherFiles.first {
+                selectedDuplicateFileIDs.remove(replacementToKeep.id)
+            }
+            selectedDuplicateFileIDs.insert(file.id)
+        } else {
+            selectedDuplicateFileIDs.insert(file.id)
         }
-        selectedDuplicateFileIDs.insert(file.id)
     }
 
     func keepOnlyDuplicateFile(_ file: DuplicateFile, in group: DuplicateGroup) {
@@ -460,9 +515,13 @@ final class CleanerViewModel {
     func requestDeleteSelectedDuplicates() {
         let files = duplicateGroups.flatMap(\.files).filter { selectedDuplicateFileIDs.contains($0.id) }
         guard !files.isEmpty else { return }
+        let fullyDeletedGroups = duplicateGroups.filter { duplicateGroupMode(for: $0) == .deleteAll }.count
+        let subtitle = fullyDeletedGroups > 0
+            ? f("confirm.duplicates.subAllDeletedWarning", fullyDeletedGroups)
+            : t("confirm.duplicates.sub")
         pendingDeletion = PendingDeletion(
             title: f("confirm.duplicates.title", files.count),
-            subtitle: t("confirm.duplicates.sub"),
+            subtitle: subtitle,
             logSummary: f("log.summary.duplicates", files.count),
             urls: files.map(\.url),
             estimatedBytes: files.reduce(0) { $0 + $1.size },
