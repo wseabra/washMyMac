@@ -17,7 +17,7 @@ struct ContentView: View {
                     .overlay(Color.white.opacity(0.08))
 
                 VStack(spacing: 0) {
-                    if !viewModel.hasFullDiskAccess {
+                    if !viewModel.hasFullDiskAccess && !viewModel.dismissedFullDiskBanner {
                         fullDiskAccessBanner
                     }
 
@@ -64,6 +64,9 @@ struct ContentView: View {
                 DeletionErrorsSheet(report: report, viewModel: viewModel)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            viewModel.refreshDiskInfo()
+        }
     }
 
     private var sidebar: some View {
@@ -96,37 +99,45 @@ struct ContentView: View {
             .padding(.top, 26)
             .padding(.horizontal, 16)
 
-            VStack(spacing: 6) {
-                ForEach(CleanerSection.mainSections) { section in
-                    sidebarButton(for: section)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 4) {
+                    ForEach(CleanerSection.mainSections) { section in
+                        sidebarButton(for: section)
+                    }
                 }
+                .padding(.horizontal, 10)
             }
-            .padding(.horizontal, 10)
-
-            Spacer()
+            .frame(maxHeight: .infinity)
 
             if viewModel.totalFreedThisSession > 0 {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label(viewModel.t("sidebar.freedSession"), systemImage: "checkmark.seal.fill")
-                        .font(.caption.weight(.semibold))
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.body)
                         .foregroundStyle(Color(red: 0.35, green: 0.92, blue: 0.65))
-                    Text(FileSystemHelpers.formatBytes(viewModel.totalFreedThisSession))
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(viewModel.t("sidebar.freedSession"))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color(red: 0.35, green: 0.92, blue: 0.65))
+                        Text(FileSystemHelpers.formatBytes(viewModel.totalFreedThisSession))
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                    }
+                    Spacer()
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .glassCard(cornerRadius: 14)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .glassCard(cornerRadius: 12)
+                .padding(.horizontal, 12)
             }
 
             sidebarButton(for: .settings)
                 .padding(.horizontal, 10)
 
             diskMiniCard
-                .padding(.horizontal, 14)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 14)
         }
+        .frame(maxHeight: .infinity)
         .background(Color.black.opacity(0.22))
     }
 
@@ -144,8 +155,9 @@ struct ContentView: View {
                     .foregroundStyle(isSelected ? .white : .white.opacity(0.75))
 
                 Text(section.title(lang: viewModel.language))
-                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? .white : .white.opacity(0.82))
+                    .lineLimit(1)
 
                 Spacer(minLength: 4)
 
@@ -153,15 +165,15 @@ struct ContentView: View {
                     Text(FileSystemHelpers.formatBytes(badgeBytes))
                         .font(.caption2.monospacedDigit().weight(.semibold))
                         .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, 2.5)
                         .background(
                             Capsule().fill(isSelected ? Color.white.opacity(0.22) : Color.white.opacity(0.1))
                         )
                         .foregroundStyle(.white.opacity(0.95))
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -241,6 +253,17 @@ struct ContentView: View {
             .buttonStyle(.borderedProminent)
             .tint(.orange)
             .controlSize(.small)
+
+            Button {
+                viewModel.dismissedFullDiskBanner = true
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .padding(4)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white.opacity(0.75))
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
@@ -255,13 +278,7 @@ struct ContentView: View {
                 Text(viewModel.f("banner.report.summary", FileSystemHelpers.formatBytes(report.freedBytes), report.deletedURLs.count))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white)
-                Button(viewModel.t("banner.report.viewLog")) {
-                viewModel.selectedSection = .activityLog
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-
-            if !report.failures.isEmpty {
+                if !report.failures.isEmpty {
                     Text(viewModel.f("banner.report.errorsShort", report.failures.count))
                         .font(.caption2)
                         .foregroundStyle(.white.opacity(0.8))

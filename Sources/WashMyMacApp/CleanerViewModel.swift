@@ -74,6 +74,7 @@ final class CleanerViewModel {
     // Sheets
     var showPermissionsGuide: Bool = false
     var showErrorsSheet: Bool = false
+    var dismissedFullDiskBanner: Bool = false
 
     // Scanning state
     var isScanning: Bool = false

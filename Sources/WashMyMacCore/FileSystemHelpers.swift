@@ -123,19 +123,30 @@ public enum FileSystemHelpers {
     }
 
     public static func hasFullDiskAccess() -> Bool {
-        let testPaths = [
-            NSHomeDirectory() + "/Library/Safari",
-            NSHomeDirectory() + "/Library/Mail",
-            "/Library/Application Support/com.apple.TCC/TCC.db"
-        ]
         let fm = FileManager.default
-        for path in testPaths {
-            if fm.fileExists(atPath: path) {
-                if fm.isReadableFile(atPath: path) {
-                    return true
-                }
+        let home = fm.homeDirectoryForCurrentUser.path
+
+        // Try reading TCC-protected directories with actual directory listing
+        let protectedDirs = [
+            home + "/Library/Safari",
+            home + "/Library/Mail",
+            home + "/Library/Messages",
+            home + "/Library/Application Support/com.apple.TCC"
+        ]
+        for dir in protectedDirs {
+            if fm.fileExists(atPath: dir),
+               (try? fm.contentsOfDirectory(atPath: dir)) != nil {
+                return true
             }
         }
+
+        // Fallback: try opening the system TCC database for reading
+        let tccPath = "/Library/Application Support/com.apple.TCC/TCC.db"
+        if let handle = FileHandle(forReadingAtPath: tccPath) {
+            try? handle.close()
+            return true
+        }
+
         return false
     }
 
