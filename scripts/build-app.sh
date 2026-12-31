@@ -6,6 +6,7 @@ APP_NAME="WashMyMac"
 BUNDLE_DIR="$ROOT_DIR/build/${APP_NAME}.app"
 CONTENTS_DIR="$BUNDLE_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
+RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
 echo "Building ${APP_NAME} (release)..."
 cd "$ROOT_DIR"
@@ -14,8 +15,11 @@ swift build -c release "$@"
 BIN_PATH="$(swift build -c release "$@" --show-bin-path)/${APP_NAME}"
 
 rm -rf "$BUNDLE_DIR"
-mkdir -p "$MACOS_DIR"
+mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BIN_PATH" "$MACOS_DIR/$APP_NAME"
+if [ -f "$ROOT_DIR/Assets/AppIcon.icns" ]; then
+    cp "$ROOT_DIR/Assets/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+fi
 
 cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -31,6 +35,8 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
     </array>
     <key>CFBundleExecutable</key>
     <string>WashMyMac</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.washmymac.app</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -55,4 +61,5 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 </plist>
 EOF
 
+touch "$BUNDLE_DIR"
 echo "App bundle created at: $BUNDLE_DIR"

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import WashMyMacCore
 
@@ -50,13 +51,20 @@ struct ContentView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(WashTheme.accentGradient)
-                        .frame(width: 40, height: 40)
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(.white)
+                if let icon = NSApplication.shared.applicationIconImage {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 44, height: 44)
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(WashTheme.accentGradient)
+                            .frame(width: 40, height: 40)
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("WashMyMac")
