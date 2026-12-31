@@ -1,0 +1,187 @@
+import Foundation
+import Testing
+@testable import WashMyMacCore
+
+struct WashMyMacCoreTests {
+
+    private func makeTempDir() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("WashMyMacTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func writeFile(_ url: URL, bytes: Int, fill: UInt8 = 0x41) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = Data(repeating: fill, count: bytes)
+        try data.write(to: url)
+    }
+
+    private func makeFakeApp(in dir: URL, name: String, bundleID: String, version: String = "1.0") throws -> URL {
+        let appURL = dir.appendingPathComponent("\(name).app", isDirectory: true)
+        let contentsURL = appURL.appendingPathComponent("Contents", isDirectory: true)
+        try FileManager.default.createDirectory(at: contentsURL, withIntermediateDirectories: true)
+
+        let plist: [String: Any] = [
+            "CFBundleDisplayName": name,
+            "CFBundleName": name,
+            "CFBundleIdentifier": bundleID,
+            "CFBundleShortVersionString": version
+        ]
+        let plistData = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        try plistData.write(to: contentsURL.appendingPathComponent("Info.plist"))
+        try writeFile(contentsURL.appendingPathComponent("MacOS/\(name)"), bytes: 4096)
+        return appURL
+    }
+
+    @Test func cacheScannerFindsUserBrowserDevCachesAndSkipsProtected() async throws {
+        let home = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        try writeFile(home.appendingPathComponent("Library/Caches/com.example.App/data.cache"), bytes: 8192)
+        try writeFile(home.appendingPathComponent("Library/Caches/Google/Chrome/cache.bin"), bytes: 16_384)
+        try writeFile(home.appendingPathComponent("Library/Caches/CloudKit/protected.db"), bytes: 8192)
+        try writeFile(home.appendingPathComponent("Library/Logs/ExampleApp/app.log"), bytes: 4096)
+        try writeFile(home.appendingPathComponent("Library/Developer/Xcode/DerivedData/Proj/build.o"), bytes: 12_288)
+
+        let scanner = CacheScanner(homeDirectory: home, includeDeveloperCaches: true, minimumItemBytes: 1)
+        let items = await scanner.scan()
+
+        #expect(items.contains { $0.name == "com.example.App" && $0.category == .userCaches })
+        #expect(items.contains { $0.name == "Google Chrome Cache" && $0.category == .browserCaches })
+        #expect(items.contains { $0.name == "ExampleApp" && $0.category == .logs })
+        #expect(items.contains { $0.name == "Xcode DerivedData" && $0.category == .developerCaches })
+        #expect(!items.contains { $0.name.lowercased() == "cloudkit" })
+    }
+
+    @Test func appUninstallerFindsAppAndAssociatedFiles() async throws {
+        let root = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let appsDir = root.appendingPathComponent("Applications", isDirectory: true)
+        let home = root.appendingPathComponent("Home", isDirectory: true)
+        try FileManager.default.createDirectory(at: appsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+
+        _ = try makeFakeApp(in: appsDir, name: "SketchyTool", bundleID: "com.acme.sketchytool", version: "2.4")
+        try writeFile(home.appendingPathComponent("Library/Application Support/SketchyTool/db.sqlite"), bytes: 8192)
+        try writeFile(home.appendingPathComponent("Library/Preferences/com.acme.sketchytool.plist"), bytes: 2048)
+        try writeFile(home.appendingPathComponent("Library/Caches/com.acme.sketchytool/img.cache"), bytes: 4096)
+
+        let scanner = AppUninstallerScanner(applicationDirectories: [appsDir], homeDirectory: home)
+        let apps = await scanner.scan()
+
+        #expect(apps.count == 1)
+        let app = try #require(apps.first)
+        #expect(app.name == "SketchyTool")
+        #expect(app.bundleIdentifier == "com.acme.sketchytool")
+        #expect(app.version == "2.4")
+        #expect(app.associatedFiles.count == 3)
+        #expect(app.totalSize > app.appSize)
+    }
+
+    @Test func leftoversScannerDetectsOrphansAndSkipsInstalledAndApple() async throws {
+        let root = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let appsDir = root.appendingPathComponent("Applications", isDirectory: true)
+        let home = root.appendingPathComponent("Home", isDirectory: true)
+        try FileManager.default.createDirectory(at: appsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+
+        // Installed app
+        _ = try makeFakeApp(in: appsDir, name: "StillHere", bundleID: "com.keep.stillhere")
+        try writeFile(home.appendingPathComponent("Library/Application Support/com.keep.stillhere/state.dat"), bytes: 4096)
+
+        // Protected Apple / system items
+        try writeFile(home.appendingPathComponent("Library/Preferences/com.apple.finder.plist"), bytes: 4096)
+        try writeFile(home.appendingPathComponent("Library/Application Support/Dock/desktoppicture.db"), bytes: 4096)
+
+        // True leftovers from uninstalled app
+        try writeFile(home.appendingPathComponent("Library/Application Support/com.oldvendor.ghostapp/cache.bin"), bytes: 8192)
+        try writeFile(home.appendingPathComponent("Library/Saved Application State/com.oldvendor.ghostapp.savedState/window.data"), bytes: 4096)
+
+        let scanner = LeftoversScanner(homeDirectory: home, installedAppDirectories: [appsDir], minimumItemBytes: 1)
+        let leftovers = await scanner.scan()
+
+        #expect(leftovers.count == 2)
+        #expect(leftovers.allSatisfy { $0.confidence == .high })
+        #expect(!leftovers.contains { $0.name.contains("stillhere") })
+        #expect(!leftovers.contains { $0.name.contains("apple") })
+        #expect(!leftovers.contains { $0.name == "Dock" })
+    }
+
+    @Test func duplicateScannerUsesThreeStageVerification() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // Create two truly identical 20 KB files
+        let sharedPayload = Data((0..<20_480).map { UInt8($0 % 251) })
+        let dup1 = dir.appendingPathComponent("a/photo.jpg")
+        let dup2 = dir.appendingPathComponent("b/photo_copy.jpg")
+        try FileManager.default.createDirectory(at: dup1.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dup2.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try sharedPayload.write(to: dup1)
+        try sharedPayload.write(to: dup2)
+
+        // Create a same-size file with IDENTICAL first 4 KB and last 4 KB, but different middle byte
+        // This specifically tests Stage 3 (full SHA-256) catching a Stage 2 partial-hash collision!
+        var almostIdentical = sharedPayload
+        almostIdentical[10_000] = almostIdentical[10_000] ^ 0xFF
+        let decoy = dir.appendingPathComponent("c/almost_same.jpg")
+        try FileManager.default.createDirectory(at: decoy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try almostIdentical.write(to: decoy)
+
+        // Create a unique file of different size
+        try writeFile(dir.appendingPathComponent("unique.txt"), bytes: 5000, fill: 0x55)
+
+        let scanner = DuplicateScanner(minimumFileSize: 1024)
+        let groups = await scanner.scan(directories: [dir])
+
+        #expect(groups.count == 1)
+        let group = try #require(groups.first)
+        #expect(group.files.count == 2)
+        #expect(group.fileSize == 20_480)
+        #expect(group.reclaimableSize == 20_480)
+        #expect(!group.files.contains { $0.url.lastPathComponent == "almost_same.jpg" })
+    }
+
+    @Test func deletionEngineDeletesSafelyAndBlocksProtectedPaths() async throws {
+        let home = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let targetFile = home.appendingPathComponent("Library/Caches/com.test.temp/file.tmp")
+        try writeFile(targetFile, bytes: 8192)
+
+        let engine = DeletionEngine(homeDirectory: home)
+
+        // Protected paths must be rejected
+        #expect(engine.validateTarget(URL(fileURLWithPath: "/")) != nil)
+        #expect(engine.validateTarget(URL(fileURLWithPath: "/System/Library")) != nil)
+        #expect(engine.validateTarget(home) != nil)
+        #expect(engine.validateTarget(home.appendingPathComponent("Library")) != nil)
+        #expect(engine.validateTarget(URL(fileURLWithPath: "/Applications")) != nil)
+
+        // Valid target must be permanently removed
+        let report = await engine.permanentlyDelete(urls: [
+            targetFile,
+            home.appendingPathComponent("Library")
+        ])
+
+        #expect(report.deletedURLs.count == 1)
+        #expect(report.failures.count == 1)
+        #expect(report.freedBytes > 0)
+        #expect(!FileManager.default.fileExists(atPath: targetFile.path))
+    }
+
+    @Test func localizationSupportsEnglishAndPortuguese() {
+        #expect(SafetyLevel.safe.localizedLabel(lang: .english) == "Safe")
+        #expect(SafetyLevel.safe.localizedLabel(lang: .portuguese) == "Seguro")
+        #expect(SafetyLevel.caution.localizedLabel(lang: .english) == "Caution")
+        #expect(SafetyLevel.caution.localizedLabel(lang: .portuguese) == "Atenção")
+        #expect(LeftoverConfidence.high.localizedLabel(lang: .english) == "High confidence")
+        #expect(LeftoverConfidence.high.localizedLabel(lang: .portuguese) == "Alta confiança")
+        #expect(!SafetyLevel.safe.localizedDescription(lang: .english).isEmpty)
+        #expect(!SafetyLevel.safe.localizedDescription(lang: .portuguese).isEmpty)
+    }
+}

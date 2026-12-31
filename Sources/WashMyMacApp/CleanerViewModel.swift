@@ -1,0 +1,473 @@
+import AppKit
+import Foundation
+import Observation
+import WashMyMacCore
+
+enum CleanerSection: String, CaseIterable, Identifiable {
+    case dashboard
+    case caches
+    case uninstaller
+    case leftovers
+    case duplicates
+
+    var id: String { rawValue }
+
+    var systemImage: String {
+        switch self {
+        case .dashboard: return "sparkles"
+        case .caches: return "flame.fill"
+        case .uninstaller: return "square.stack.3d.up.slash.fill"
+        case .leftovers: return "bandage.fill"
+        case .duplicates: return "doc.on.doc.fill"
+        }
+    }
+
+    func title(lang: AppLanguage) -> String {
+        L10n.t("nav.\(rawValue)", lang: lang)
+    }
+
+    func subtitle(lang: AppLanguage) -> String {
+        L10n.t("nav.\(rawValue).sub", lang: lang)
+    }
+}
+
+struct PendingDeletion: Identifiable {
+    let id = UUID()
+    let title: String
+    let subtitle: String
+    let urls: [URL]
+    let estimatedBytes: Int64
+    let sourceSection: CleanerSection
+}
+
+@MainActor
+@Observable
+final class CleanerViewModel {
+    private static let languageDefaultsKey = "washmymac.language"
+
+    var language: AppLanguage {
+        didSet {
+            UserDefaults.standard.set(language.rawValue, forKey: Self.languageDefaultsKey)
+        }
+    }
+
+    var selectedSection: CleanerSection = .dashboard
+    var diskInfo: DiskSpaceInfo = FileSystemHelpers.diskSpaceInfo()
+    var hasFullDiskAccess: Bool = FileSystemHelpers.hasFullDiskAccess()
+
+    // Sheets
+    var showPermissionsGuide: Bool = false
+    var showErrorsSheet: Bool = false
+
+    // Scanning state
+    var isScanning: Bool = false
+    var isDeleting: Bool = false
+    var statusMessage: String = ""
+    private var activeTask: Task<Void, Never>?
+
+    // Module 1: Caches
+    var cacheItems: [CacheItem] = []
+    var selectedCacheIDs: Set<UUID> = []
+    var includeDeveloperCaches: Bool = true
+    var selectedCacheCategory: CacheCategory? = nil
+
+    // Module 2: Uninstaller & Unused Apps
+    var installedApps: [InstalledApp] = []
+    var selectedAppIDs: Set<UUID> = []
+    var unusedDaysFilter: Int = 0
+    var appSearchText: String = ""
+
+    // Module 3: Leftovers
+    var leftoverItems: [LeftoverItem] = []
+    var selectedLeftoverIDs: Set<UUID> = []
+    var leftoversOnlyHighConfidence: Bool = false
+
+    // Module 4: Duplicates
+    var duplicateGroups: [DuplicateGroup] = []
+    var selectedDuplicateFileIDs: Set<UUID> = []
+    var duplicateDirectories: [URL] = DuplicateScanner.defaultScanDirectories()
+    var duplicateMinSizeKB: Int = 64
+
+    // Confirmation & reporting
+    var pendingDeletion: PendingDeletion? = nil
+    var lastDeletionReport: DeletionReport? = nil
+    var totalFreedThisSession: Int64 = 0
+
+    init() {
+        if let saved = UserDefaults.standard.string(forKey: Self.languageDefaultsKey),
+           let parsed = AppLanguage(rawValue: saved) {
+            self.language = parsed
+        } else {
+            self.language = .system
+        }
+    }
+
+    func t(_ key: String) -> String {
+        L10n.t(key, lang: language)
+    }
+
+    func f(_ key: String, _ args: CVarArg...) -> String {
+        let format = L10n.t(key, lang: language)
+        return String(format: format, locale: language.locale, arguments: args)
+    }
+
+    // MARK: - Computed totals
+
+    var totalCacheBytes: Int64 {
+        cacheItems.reduce(0) { $0 + $1.size }
+    }
+
+    var selectedCacheBytes: Int64 {
+        cacheItems.filter { selectedCacheIDs.contains($0.id) }.reduce(0) { $0 + $1.size }
+    }
+
+    var unusedAppsCount90Days: Int {
+        installedApps.filter { !$0.isSystemApp && $0.isUnused(forDays: 90) }.count
+    }
+
+    var unusedAppsBytes90Days: Int64 {
+        installedApps
+            .filter { !$0.isSystemApp && $0.isUnused(forDays: 90) }
+            .reduce(0) { $0 + $1.totalSize }
+    }
+
+    var selectedAppsBytes: Int64 {
+        installedApps.filter { selectedAppIDs.contains($0.id) }.reduce(0) { $0 + $1.totalSize }
+    }
+
+    var totalLeftoversBytes: Int64 {
+        leftoverItems.reduce(0) { $0 + $1.size }
+    }
+
+    var selectedLeftoversBytes: Int64 {
+        leftoverItems.filter { selectedLeftoverIDs.contains($0.id) }.reduce(0) { $0 + $1.size }
+    }
+
+    var totalReclaimableDuplicatesBytes: Int64 {
+        duplicateGroups.reduce(0) { $0 + $1.reclaimableSize }
+    }
+
+    var selectedDuplicatesBytes: Int64 {
+        duplicateGroups
+            .flatMap(\.files)
+            .filter { selectedDuplicateFileIDs.contains($0.id) }
+            .reduce(0) { $0 + $1.size }
+    }
+
+    var totalReclaimableAllModules: Int64 {
+        totalCacheBytes + unusedAppsBytes90Days + totalLeftoversBytes + totalReclaimableDuplicatesBytes
+    }
+
+    var filteredCacheItems: [CacheItem] {
+        guard let cat = selectedCacheCategory else { return cacheItems }
+        return cacheItems.filter { $0.category == cat }
+    }
+
+    var filteredApps: [InstalledApp] {
+        installedApps.filter { app in
+            if app.isSystemApp { return false }
+            if unusedDaysFilter > 0 && !app.isUnused(forDays: unusedDaysFilter) {
+                return false
+            }
+            if !appSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let query = appSearchText.lowercased()
+                let matchesName = app.name.lowercased().contains(query)
+                let matchesBundle = app.bundleIdentifier?.lowercased().contains(query) ?? false
+                return matchesName || matchesBundle
+            }
+            return true
+        }
+    }
+
+    var filteredLeftovers: [LeftoverItem] {
+        if leftoversOnlyHighConfidence {
+            return leftoverItems.filter { $0.confidence == .high }
+        }
+        return leftoverItems
+    }
+
+    // MARK: - Actions
+
+    func refreshDiskInfo() {
+        diskInfo = FileSystemHelpers.diskSpaceInfo()
+        hasFullDiskAccess = FileSystemHelpers.hasFullDiskAccess()
+    }
+
+    func cancelActiveScan() {
+        activeTask?.cancel()
+        activeTask = nil
+        isScanning = false
+        statusMessage = t("status.cancelled")
+    }
+
+    func runSmartScan() {
+        activeTask?.cancel()
+        isScanning = true
+        statusMessage = t("status.smartStart")
+        lastDeletionReport = nil
+
+        let includeDev = includeDeveloperCaches
+        let dupDirs = duplicateDirectories
+        let minDupBytes = Int64(max(1, duplicateMinSizeKB)) * 1024
+
+        activeTask = Task {
+            let caches = await CacheScanner(includeDeveloperCaches: includeDev).scan { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+            if Task.isCancelled { return }
+            self.cacheItems = caches
+            self.selectedCacheIDs = Set(caches.filter { $0.safety == .safe }.map(\.id))
+
+            let apps = await AppUninstallerScanner().scan { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+            if Task.isCancelled { return }
+            self.installedApps = apps
+
+            let leftovers = await LeftoversScanner().scan { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+            if Task.isCancelled { return }
+            self.leftoverItems = leftovers
+            self.selectedLeftoverIDs = Set(leftovers.filter { $0.confidence == .high }.map(\.id))
+
+            let duplicates = await DuplicateScanner(minimumFileSize: minDupBytes).scan(directories: dupDirs) { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+            if Task.isCancelled { return }
+            self.duplicateGroups = duplicates
+            self.autoSelectDuplicates(keepOldest: true)
+
+            self.refreshDiskInfo()
+            self.isScanning = false
+            self.statusMessage = self.t("status.smartDone")
+        }
+    }
+
+    func scanCaches() {
+        activeTask?.cancel()
+        isScanning = true
+        statusMessage = t("status.cachesStart")
+        let includeDev = includeDeveloperCaches
+
+        activeTask = Task {
+            let items = await CacheScanner(includeDeveloperCaches: includeDev).scan { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+            if Task.isCancelled { return }
+            self.cacheItems = items
+            self.selectedCacheIDs = Set(items.filter { $0.safety == .safe }.map(\.id))
+            self.refreshDiskInfo()
+            self.isScanning = false
+            self.statusMessage = self.f("status.cachesDone", items.count)
+        }
+    }
+
+    func scanApps() {
+        activeTask?.cancel()
+        isScanning = true
+        statusMessage = t("status.appsStart")
+
+        activeTask = Task {
+            let apps = await AppUninstallerScanner().scan { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+            if Task.isCancelled { return }
+            self.installedApps = apps
+            self.selectedAppIDs.removeAll()
+            self.refreshDiskInfo()
+            self.isScanning = false
+            self.statusMessage = self.f("status.appsDone", apps.filter { !$0.isSystemApp }.count)
+        }
+    }
+
+    func scanLeftovers() {
+        activeTask?.cancel()
+        isScanning = true
+        statusMessage = t("status.leftoversStart")
+
+        activeTask = Task {
+            let items = await LeftoversScanner().scan { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+            if Task.isCancelled { return }
+            self.leftoverItems = items
+            self.selectedLeftoverIDs = Set(items.filter { $0.confidence == .high }.map(\.id))
+            self.refreshDiskInfo()
+            self.isScanning = false
+            self.statusMessage = self.f("status.leftoversDone", items.count)
+        }
+    }
+
+    func scanDuplicates() {
+        activeTask?.cancel()
+        isScanning = true
+        statusMessage = t("status.dupsStart")
+        let dirs = duplicateDirectories
+        let minBytes = Int64(max(1, duplicateMinSizeKB)) * 1024
+
+        activeTask = Task {
+            let groups = await DuplicateScanner(minimumFileSize: minBytes).scan(directories: dirs) { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+            if Task.isCancelled { return }
+            self.duplicateGroups = groups
+            self.autoSelectDuplicates(keepOldest: true)
+            self.refreshDiskInfo()
+            self.isScanning = false
+            self.statusMessage = self.f("status.dupsDone", groups.count)
+        }
+    }
+
+    // MARK: - Duplicate selection helpers
+
+    func autoSelectDuplicates(keepOldest: Bool) {
+        var selection = Set<UUID>()
+        for group in duplicateGroups where group.files.count > 1 {
+            let ordered = group.files.sorted { lhs, rhs in
+                let l = lhs.modificationDate ?? .distantPast
+                let r = rhs.modificationDate ?? .distantPast
+                return keepOldest ? (l < r) : (l > r)
+            }
+            for file in ordered.dropFirst() {
+                selection.insert(file.id)
+            }
+        }
+        selectedDuplicateFileIDs = selection
+    }
+
+    func toggleDuplicateFile(_ file: DuplicateFile, in group: DuplicateGroup) {
+        if selectedDuplicateFileIDs.contains(file.id) {
+            selectedDuplicateFileIDs.remove(file.id)
+        } else {
+            let selectedInGroup = group.files.filter { selectedDuplicateFileIDs.contains($0.id) }.count
+            if selectedInGroup + 1 < group.files.count {
+                selectedDuplicateFileIDs.insert(file.id)
+            }
+        }
+    }
+
+    func addDuplicateFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = t("dups.chooseFolder")
+        if panel.runModal() == .OK {
+            for url in panel.urls {
+                if !duplicateDirectories.contains(where: { $0.standardizedFileURL == url.standardizedFileURL }) {
+                    duplicateDirectories.append(url)
+                }
+            }
+        }
+    }
+
+    func removeDuplicateFolder(_ url: URL) {
+        duplicateDirectories.removeAll { $0.standardizedFileURL == url.standardizedFileURL }
+    }
+
+    // MARK: - Permanent Deletion Workflow
+
+    func requestDeleteSelectedCaches() {
+        let items = cacheItems.filter { selectedCacheIDs.contains($0.id) }
+        guard !items.isEmpty else { return }
+        pendingDeletion = PendingDeletion(
+            title: f("confirm.caches.title", items.count),
+            subtitle: t("confirm.caches.sub"),
+            urls: items.map(\.url),
+            estimatedBytes: items.reduce(0) { $0 + $1.size },
+            sourceSection: .caches
+        )
+    }
+
+    func requestUninstallSelectedApps() {
+        let apps = installedApps.filter { selectedAppIDs.contains($0.id) && !$0.isSystemApp }
+        guard !apps.isEmpty else { return }
+        let urls = apps.flatMap(\.allRemovableURLs)
+        let appNames = apps.map(\.name).joined(separator: ", ")
+        pendingDeletion = PendingDeletion(
+            title: f("confirm.apps.title", apps.count),
+            subtitle: f("confirm.apps.sub", appNames, urls.count),
+            urls: urls,
+            estimatedBytes: apps.reduce(0) { $0 + $1.totalSize },
+            sourceSection: .uninstaller
+        )
+    }
+
+    func requestDeleteSelectedLeftovers() {
+        let items = leftoverItems.filter { selectedLeftoverIDs.contains($0.id) }
+        guard !items.isEmpty else { return }
+        pendingDeletion = PendingDeletion(
+            title: f("confirm.leftovers.title", items.count),
+            subtitle: t("confirm.leftovers.sub"),
+            urls: items.map(\.url),
+            estimatedBytes: items.reduce(0) { $0 + $1.size },
+            sourceSection: .leftovers
+        )
+    }
+
+    func requestDeleteSelectedDuplicates() {
+        let files = duplicateGroups.flatMap(\.files).filter { selectedDuplicateFileIDs.contains($0.id) }
+        guard !files.isEmpty else { return }
+        pendingDeletion = PendingDeletion(
+            title: f("confirm.duplicates.title", files.count),
+            subtitle: t("confirm.duplicates.sub"),
+            urls: files.map(\.url),
+            estimatedBytes: files.reduce(0) { $0 + $1.size },
+            sourceSection: .duplicates
+        )
+    }
+
+    func confirmPendingDeletion() {
+        guard let pending = pendingDeletion else { return }
+        pendingDeletion = nil
+        isDeleting = true
+        statusMessage = t("status.deleting")
+
+        Task {
+            let report = await DeletionEngine().permanentlyDelete(urls: pending.urls) { msg in
+                Task { @MainActor in self.statusMessage = msg }
+            }
+
+            let deletedSet = Set(report.deletedURLs.map { $0.standardizedFileURL.path })
+
+            self.cacheItems.removeAll { deletedSet.contains($0.url.standardizedFileURL.path) }
+            self.selectedCacheIDs = self.selectedCacheIDs.intersection(Set(self.cacheItems.map(\.id)))
+
+            self.installedApps.removeAll { deletedSet.contains($0.url.standardizedFileURL.path) }
+            self.selectedAppIDs = self.selectedAppIDs.intersection(Set(self.installedApps.map(\.id)))
+
+            self.leftoverItems.removeAll { deletedSet.contains($0.url.standardizedFileURL.path) }
+            self.selectedLeftoverIDs = self.selectedLeftoverIDs.intersection(Set(self.leftoverItems.map(\.id)))
+
+            self.duplicateGroups = self.duplicateGroups.compactMap { group in
+                let remaining = group.files.filter { !deletedSet.contains($0.url.standardizedFileURL.path) }
+                guard remaining.count > 1 else { return nil }
+                return DuplicateGroup(id: group.id, sha256: group.sha256, fileSize: group.fileSize, files: remaining)
+            }
+            let validDupIDs = Set(self.duplicateGroups.flatMap(\.files).map(\.id))
+            self.selectedDuplicateFileIDs = self.selectedDuplicateFileIDs.intersection(validDupIDs)
+
+            self.totalFreedThisSession += report.freedBytes
+            self.lastDeletionReport = report
+            self.refreshDiskInfo()
+            self.isDeleting = false
+            self.statusMessage = self.f("status.deleteDone", FileSystemHelpers.formatBytes(report.freedBytes))
+        }
+    }
+
+    func revealInFinder(_ url: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func revealSelfAppInFinder() {
+        let bundleURL = Bundle.main.bundleURL
+        NSWorkspace.shared.activateFileViewerSelecting([bundleURL])
+    }
+
+    func openFullDiskAccessSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
