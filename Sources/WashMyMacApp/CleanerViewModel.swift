@@ -10,13 +10,14 @@ enum CleanerSection: String, CaseIterable, Identifiable {
     case uninstaller
     case leftovers
     case duplicates
+    case screenCleaner
     case activityLog
     case settings
 
     var id: String { rawValue }
 
     static var mainSections: [CleanerSection] {
-        [.dashboard, .caches, .uninstaller, .leftovers, .duplicates, .activityLog]
+        [.dashboard, .caches, .uninstaller, .leftovers, .duplicates, .screenCleaner, .activityLog]
     }
 
     var systemImage: String {
@@ -26,6 +27,7 @@ enum CleanerSection: String, CaseIterable, Identifiable {
         case .uninstaller: return "square.stack.3d.up.slash.fill"
         case .leftovers: return "bandage.fill"
         case .duplicates: return "doc.on.doc.fill"
+        case .screenCleaner: return "keyboard.badge.eye"
         case .activityLog: return "doc.text.fill"
         case .settings: return "gearshape.fill"
         }

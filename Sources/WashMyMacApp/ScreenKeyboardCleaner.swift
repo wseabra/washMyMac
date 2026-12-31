@@ -23,7 +23,7 @@ final class ScreenKeyboardCleanerController {
     private var previousPresentationOptions: NSApplication.PresentationOptions = []
     private(set) var isActive: Bool = false
 
-    func start(language: AppLanguage, onFinish: @escaping () -> Void) {
+    func start(language: AppLanguage, onFinish: @escaping @MainActor () -> Void) {
         guard !isActive else { return }
         isActive = true
 
@@ -36,7 +36,6 @@ final class ScreenKeyboardCleanerController {
             .disableSessionTermination
         ]
 
-        // Swallow all keyboard events directed to the app
         keyEventMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown, .keyUp, .flagsChanged, .systemDefined]
         ) { _ in
@@ -54,6 +53,8 @@ final class ScreenKeyboardCleanerController {
                 defer: false,
                 screen: screen
             )
+            // CRITICAL: Prevent AppKit from over-releasing the window when closed/dismissed under ARC!
+            window.isReleasedWhenClosed = false
             window.setFrame(screen.frame, display: true)
             window.backgroundColor = .black
             window.isOpaque = true
@@ -67,8 +68,11 @@ final class ScreenKeyboardCleanerController {
                     slideText: L10n.t("screenCleaner.slideToUnlock", lang: language),
                     hintText: L10n.t("screenCleaner.hint", lang: language),
                     onUnlock: { [weak self] in
-                        self?.stop()
-                        onFinish()
+                        // Defer teardown to the next runloop turn so the gesture & SwiftUI view finish cleanly
+                        DispatchQueue.main.async {
+                            self?.stop()
+                            onFinish()
+                        }
                     }
                 )
                 window.contentView = NSHostingView(rootView: unlockView)
@@ -93,14 +97,20 @@ final class ScreenKeyboardCleanerController {
             keyEventMonitor = nil
         }
 
-        for window in lockWindows {
-            window.orderOut(nil)
-            window.close()
-        }
+        NSApp.presentationOptions = previousPresentationOptions
+
+        let windowsToDismiss = lockWindows
         lockWindows.removeAll()
 
-        NSApp.presentationOptions = previousPresentationOptions
+        for window in windowsToDismiss {
+            window.orderOut(nil)
+            window.contentView = nil
+        }
+
         NSApp.activate(ignoringOtherApps: true)
+        if let mainWindow = NSApp.windows.first(where: { !($0 is CleanerLockWindow) && $0.canBecomeKey }) {
+            mainWindow.makeKeyAndOrderFront(nil)
+        }
     }
 }
 
@@ -111,6 +121,7 @@ struct SlideToUnlockCleanerView: View {
 
     @State private var dragOffset: CGFloat = 0
     @State private var isDragging: Bool = false
+    @State private var didTriggerUnlock: Bool = false
 
     private let trackWidth: CGFloat = 330
     private let trackHeight: CGFloat = 62
@@ -128,7 +139,6 @@ struct SlideToUnlockCleanerView: View {
 
     var body: some View {
         ZStack {
-            // Pure black screen so dust, smudges, and fingerprints stand out clearly
             Color.black.ignoresSafeArea()
 
             VStack {
@@ -149,7 +159,6 @@ struct SlideToUnlockCleanerView: View {
 
     private var slideTrack: some View {
         ZStack(alignment: .leading) {
-            // Semi-transparent capsule track
             Capsule()
                 .fill(Color.white.opacity(isDragging ? 0.11 : 0.07))
                 .overlay(
@@ -158,7 +167,6 @@ struct SlideToUnlockCleanerView: View {
                 )
                 .frame(width: trackWidth, height: trackHeight)
 
-            // Subtle progress trail behind the circle
             Capsule()
                 .fill(
                     LinearGradient(
@@ -177,7 +185,6 @@ struct SlideToUnlockCleanerView: View {
                 .padding(.leading, 3)
                 .opacity(progress > 0.01 ? 1 : 0)
 
-            // Classic iOS shimmer "slide to unlock" label
             TimelineView(.animation) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 let shimmerPhase = CGFloat((t * 0.55).truncatingRemainder(dividingBy: 1.0))
@@ -202,7 +209,6 @@ struct SlideToUnlockCleanerView: View {
             }
             .allowsHitTesting(false)
 
-            // Semi-transparent draggable circle knob
             ZStack {
                 Circle()
                     .fill(Color.white.opacity(isDragging ? 0.34 : 0.22))
@@ -222,18 +228,16 @@ struct SlideToUnlockCleanerView: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
+                        guard !didTriggerUnlock else { return }
                         isDragging = true
-                        let next = min(maxTravel, max(0, value.translation.width))
-                        dragOffset = next
+                        dragOffset = min(maxTravel, max(0, value.translation.width))
                     }
                     .onEnded { _ in
+                        guard !didTriggerUnlock else { return }
                         if progress >= 0.88 {
-                            withAnimation(.easeOut(duration: 0.14)) {
-                                dragOffset = maxTravel
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                                onUnlock()
-                            }
+                            didTriggerUnlock = true
+                            dragOffset = maxTravel
+                            onUnlock()
                         } else {
                             withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
                                 dragOffset = 0

@@ -120,41 +120,6 @@ struct ContentView: View {
                 .padding(.horizontal, 14)
             }
 
-            Button {
-                viewModel.startScreenAndKeyboardCleaner()
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "keyboard.badge.eye")
-                        .font(.system(size: 14, weight: .semibold))
-                        .frame(width: 24, height: 24)
-                        .foregroundStyle(.cyan)
-
-                    Text(viewModel.t("sidebar.screenCleaner"))
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.9))
-
-                    Spacer(minLength: 4)
-
-                    Image(systemName: "lock.fill")
-                        .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.45))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(Color.white.opacity(0.06))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 10)
-
             sidebarButton(for: .settings)
                 .padding(.horizontal, 10)
 
@@ -214,7 +179,7 @@ struct ContentView: View {
         case .uninstaller: return viewModel.unusedAppsBytes90Days
         case .leftovers: return viewModel.totalLeftoversBytes
         case .duplicates: return viewModel.totalReclaimableDuplicatesBytes
-        case .activityLog, .settings: return 0
+        case .screenCleaner, .activityLog, .settings: return 0
         }
     }
 
@@ -346,6 +311,8 @@ struct ContentView: View {
             LeftoversView(viewModel: viewModel)
         case .duplicates:
             DuplicatesView(viewModel: viewModel)
+        case .screenCleaner:
+            ScreenCleanerView(viewModel: viewModel)
         case .activityLog:
             ActivityLogView(viewModel: viewModel)
         case .settings:

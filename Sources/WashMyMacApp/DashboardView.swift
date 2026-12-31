@@ -115,7 +115,7 @@ struct DashboardView: View {
                         .disabled(viewModel.isDeleting)
 
                         Button {
-                            viewModel.startScreenAndKeyboardCleaner()
+                            viewModel.selectedSection = .screenCleaner
                         } label: {
                             Label(viewModel.t("screenCleaner.button"), systemImage: "keyboard.badge.eye")
                                 .font(.system(size: 13, weight: .semibold))
