@@ -113,6 +113,21 @@ struct DashboardView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(viewModel.isDeleting)
+
+                        Button {
+                            viewModel.startScreenAndKeyboardCleaner()
+                        } label: {
+                            Label(viewModel.t("screenCleaner.button"), systemImage: "keyboard.badge.eye")
+                                .font(.system(size: 13, weight: .semibold))
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .background(Capsule().fill(Color.white.opacity(0.1)))
+                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                                .foregroundStyle(.white)
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(viewModel.isDeleting)
                     }
                 }
                 .padding(.top, 4)

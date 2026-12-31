@@ -106,7 +106,9 @@ final class CleanerViewModel {
     var logCategoryFilter: CleanupActionCategory? = nil
     var logSearchText: String = ""
     var exportFeedbackMessage: String? = nil
+    var isScreenCleanerActive: Bool = false
     private let activityLogger = ActivityLogger()
+    private let screenCleaner = ScreenKeyboardCleanerController()
 
     init() {
         if let saved = UserDefaults.standard.string(forKey: Self.languageDefaultsKey),
@@ -649,6 +651,15 @@ final class CleanerViewModel {
     func openFullDiskAccessSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
             NSWorkspace.shared.open(url)
+        }
+    }
+
+    func startScreenAndKeyboardCleaner() {
+        isScreenCleanerActive = true
+        screenCleaner.start(language: language) { [weak self] in
+            Task { @MainActor in
+                self?.isScreenCleanerActive = false
+            }
         }
     }
 }

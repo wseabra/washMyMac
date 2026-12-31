@@ -67,6 +67,10 @@ public enum L10n {
         "sidebar.free": "Free: %@",
         "sidebar.language": "Language",
         "sidebar.permissions": "Permissions",
+        "sidebar.screenCleaner": "Screen & Keyboard",
+        "screenCleaner.slideToUnlock": "slide to unlock",
+        "screenCleaner.hint": "Screen dark & keyboard locked — clean safely",
+        "screenCleaner.button": "Clean Screen & Keyboard",
 
         // Banners & Permissions
         "banner.fda.text": "Grant Full Disk Access in System Settings to scan Safari caches, Mail, and all app leftovers.",
@@ -316,6 +320,10 @@ public enum L10n {
         "sidebar.free": "Livre: %@",
         "sidebar.language": "Idioma",
         "sidebar.permissions": "Permissões",
+        "sidebar.screenCleaner": "Tela & Teclado",
+        "screenCleaner.slideToUnlock": "deslize para desbloquear",
+        "screenCleaner.hint": "Tela apagada e teclado bloqueado — limpe com segurança",
+        "screenCleaner.button": "Limpar Tela & Teclado",
 
         // Banners & Permissions
         "banner.fda.text": "Conceda Acesso Total ao Disco nos Ajustes do Sistema para escanear caches do Safari, Mail e todos os restos de aplicativos.",
