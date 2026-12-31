@@ -32,14 +32,11 @@ Clone nativo do CleanMyMac em **SwiftUI + Swift**, focado em liberar espaço em 
 Requisitos: **macOS 14+** (Sonoma ou superior) e **Swift 6 / Xcode Command Line Tools**.
 
 ```bash
-# Rodar testes unitários
-swift test
-
-# Gerar o aplicativo WashMyMac.app
-./scripts/build-app.sh
-
-# Gerar o instalador WashMyMac-1.0.0.dmg
-./scripts/build-dmg.sh 1.0.0
+make test     # Rodar testes unitários
+make app      # Compilar e assinar (ad-hoc) ./build/WashMyMac.app
+make dmg      # Gerar ./build/WashMyMac-1.0.1.dmg
+make run      # Compilar e abrir ./build/WashMyMac.app
+make install  # Instalar direto em /Applications/WashMyMac.app (sem quarentena)
 ```
 
 ## Licença
